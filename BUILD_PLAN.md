@@ -1,0 +1,97 @@
+# ClinicMate AI — Build Plan
+
+Last updated: 2026-11-27 (end of Phase 1, Days 1–2)
+
+## Status at a glance
+
+| Phase | Days | Scope | Status |
+|---|---|---|---|
+| 1 | 1–2 | Foundation: project, DB migrations, auth, memberships, RLS | **Built and tested locally. Not deployed.** |
+| 2 | 3–4 | WhatsApp Cloud API: webhook, send, dedupe, storage | Not started |
+| 3 | 5–6 | AI service, retrieval, validation, handover rules | Not started |
+| 4 | 7–8 | Appointment requests, handoffs, notifications | Not started |
+| 5 | 9–10 | Dashboard: inbox, requests, manual reply, pause/resume | Not started (overview + login + onboarding done) |
+| 6 | 11–12 | Services/FAQ/settings UI, opt-out, rate limits, retention | Not started (settings API done) |
+| 7 | 13–14 | End-to-end testing, pilot salon | Not started |
+
+## Completed tasks
+
+Phase 1
+- Next.js 16 (App Router, TypeScript strict) + Tailwind 4 + shadcn/ui + Lucide scaffolded at repo root.
+- All 14 tables created through 3 migrations in `supabase/migrations/` (see DATABASE_SCHEMA.md).
+- Row Level Security on every table, plus column-level grants (browser sessions cannot read WhatsApp tokens, cannot forge messages/requests/handoffs, cannot change `salon_id`).
+- Onboarding RPC `create_salon_with_owner` (SECURITY DEFINER, identity from `auth.uid()`).
+- Job-queue claim function (`FOR UPDATE SKIP LOCKED`), FAQ full-text search function, dashboard summary function, retention purge function.
+- Supabase Auth: login, sign-up, forgot/reset password, email-link callback, session refresh in `proxy.ts`.
+- Onboarding screen (salon name, category, address, hours, owner) and Overview screen with real data.
+- API: `GET /api/health`, `POST /api/onboarding/salon`, `GET /api/dashboard/summary`, `GET|PATCH /api/settings`. Standard response envelope, zod validation, membership-derived salon scoping.
+- AES-256-GCM encryption helper for WhatsApp tokens.
+- 84 automated tests (66 database/RLS against real SQL via PGlite, 18 unit/API).
+
+## Outstanding tasks
+
+Phase 1 leftovers
+- [ ] Deploy to Vercel and create the real Supabase project (needs your accounts — see "External credentials").
+- [ ] Re-run the RLS suite against a real Supabase instance (`supabase start`, needs Docker running).
+
+Everything else: phases 2–7 above, plus the remaining required docs being filled in as each phase lands (AI_PROMPTS.md is a design stub until Phase 3).
+
+## Change requests
+
+- 2026-11-27: UK address verification and UK phone validation added to scope (migration 4, `src/lib/validation/uk.ts`, `src/lib/address/postcode.ts`). Postcode existence is verified; street-level verification is deliberately out (paid service). **Migration 4 must be run on any Supabase project that already has migrations 1-3.**
+
+## Known bugs / limitations
+
+- No known functional bugs. Limitations:
+- The dashboard sidebar lists only Overview; other screens are added as they are built (no dead links).
+- Onboarding shows WhatsApp as "not connected". The connect flow (`POST /api/onboarding/whatsapp`) arrives in Phase 2.
+- A user can belong to only one salon in the MVP (enforced in `create_salon_with_owner`; the dashboard uses the oldest membership).
+- `purge_expired_data()` does not yet delete old appointment requests. Decide the retention rule in Phase 6.
+
+## External credentials required
+
+| Needed for | Account | What I need from you | When |
+|---|---|---|---|
+| Database + auth | Supabase | Project URL, anon key, service-role key | Before deploying Phase 1 |
+| Hosting | Vercel | Account linked to the Git repo | Before deploying Phase 1 |
+| WhatsApp | Meta for Developers + WhatsApp Business Account | App ID, **App Secret**, permanent system-user token, phone number ID | Phase 2 testing |
+| AI | OpenAI | API key with billing enabled | Phase 3 |
+| Email | Resend | API key + verified sending domain | Phase 4 |
+| Errors (optional) | Sentry | DSN | Phase 6 |
+
+Until these exist, WhatsApp and AI run in `mock` mode, clearly labelled, and nothing is claimed as verified against the real service.
+
+## Decisions made
+
+1. **Background processing without Redis.** Inbound webhooks insert a row in `jobs`, return 200, and process via Next's `after()`. A cron route re-claims failed/stuck jobs. Retries use exponential backoff in the `jobs` table.
+2. **App-level token encryption** (AES-256-GCM, key in env) rather than pgsodium/Vault, to stay portable and testable.
+3. **One conversation per customer per salon** (a WhatsApp thread), with a `collected_fields` JSON draft for the appointment being gathered.
+4. **Salon scoping from membership, never from the request.** Browser-facing APIs use the user's session client (RLS enforced). The service-role client is only for the webhook, worker and cron, always with an explicit server-derived `salon_id`.
+5. **RLS tested without Docker** using PGlite (in-process Postgres) running the real migrations with a stub of Supabase's `auth` schema.
+6. **Next.js 16 conventions**: `proxy.ts` instead of middleware, async route params, `cacheComponents` turned off (the scaffold enabled it; it conflicts with cookie-based dynamic pages and gives no benefit here).
+7. **Preferred date stored as a real `date`**; the AI must resolve "next Friday" to an ISO date using the salon's timezone or ask again.
+8. **Roles**: owner / admin / staff. Staff can handle conversations, requests and handovers. Owners and admins edit services, FAQs, settings. Only owners manage the team.
+
+## Risks and blockers
+
+| Risk | Impact | Mitigation / action |
+|---|---|---|
+| Project folder is inside OneDrive | OneDrive syncing `node_modules` and `.next` is slow and can corrupt installs | Move the project outside OneDrive (e.g. `C:\dev\ClinicMate-AI`) or exclude those folders from sync. **Your call.** |
+| Vercel Hobby cron is once per day | Failed-job retries would be slow | Pro plan ($20/mo) allows per-minute cron, or use a free external pinger. Decide before Phase 2 goes live. |
+| Docker daemon is not running here | RLS verified against PGlite, not real Supabase | Start Docker Desktop and run the suite against `supabase start` before the pilot. |
+| Meta policy on AI chatbots in WhatsApp Business | A business-specific receptionist should be allowed, but Meta's terms on AI bots have been changing | Re-read the current WhatsApp Business Solution terms before the pilot. I have not verified this against Meta. |
+| Personal data and health-adjacent data (allergy mentions) sent to OpenAI | UK GDPR obligations (privacy notice, processor agreement) | Pilot salon must give customers a notice. Sign OpenAI's DPA. Prompts forbid asking for health info and escalate such mentions. |
+| WhatsApp 24-hour window | Free-form replies are only allowed within 24h of the customer's last message | Enforced in send logic in Phase 2; staff see a clear warning when the window has closed. |
+| Estimated cost | Must stay under $200/mo | Supabase Pro $25 + Vercel Pro $20 + OpenAI ~$5–30 pilot + Resend free + Sentry free ≈ $50–75/mo, plus Meta per-conversation fees (low at pilot volume). |
+
+## Phase 1 report
+
+**Built:** see "Completed tasks".
+
+**Files:** `supabase/migrations/*` (3), `src/lib/{env,api/*,supabase/*,security/crypto,validation/salon,database/dashboard}.ts`, `src/proxy.ts`, `src/app/(auth)/*`, `src/app/auth/callback`, `src/app/onboarding`, `src/app/dashboard/{layout,page}.tsx`, `src/app/api/{health,onboarding/salon,dashboard/summary,settings}`, `src/components/{dashboard,settings}/*`, `tests/*`, config files and docs.
+
+**Tests run:** `npm test` (84 passed), `npx tsc --noEmit` (clean), `npx next build` (succeeds), `npx eslint` (clean), plus a dev-server smoke test (401 on protected APIs, redirect to /login for protected pages, health reports degraded without a database).
+
+**What is NOT verified:** anything against a real Supabase project (sign-up emails, session cookies end to end, GoTrue behaviour), the browser UI, and deployment. These need your credentials.
+
+**Next phase (2):** WhatsApp webhook verification and signature checking, event dedupe, inbound storage, job queue + `after()` processing, outbound sending with a mock mode, `POST /api/onboarding/whatsapp`, 24-hour window enforcement.
