@@ -4,7 +4,7 @@ An AI WhatsApp receptionist for independent beauty salons. It answers routine qu
 
 Stack: Next.js 16 (App Router, TypeScript strict), Tailwind 4 + shadcn/ui, Supabase (Postgres, Auth, RLS), Meta WhatsApp Cloud API, OpenAI, Resend, Vercel.
 
-> Status: Phases 1-2 of 7 (foundation, WhatsApp plumbing) are built and tested locally. Nothing has been verified against real Meta yet and the AI arrives in Phase 3. See [BUILD_PLAN.md](BUILD_PLAN.md) for what works, what does not yet, and what is simulated.
+> Status: foundation, WhatsApp plumbing, the AI receptionist, appointment requests and handover are built and tested locally, with an in-app simulator. Nothing has been verified against real Meta, and the real OpenAI engine has never been called (an offline mock engine is used by default). See [BUILD_PLAN.md](BUILD_PLAN.md) for what works, what does not yet, and what is simulated.
 
 ## Prerequisites
 
@@ -26,6 +26,14 @@ Minimum variables for Phase 1: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE
 
 Keep `WHATSAPP_MODE=mock` and `AI_MODE=mock` until you have real credentials. Mock mode never contacts Meta or OpenAI and is labelled as simulated everywhere it is used.
 
+## Knowledge Centre
+
+**Knowledge Centre** in the sidebar is where you manage everything the AI receptionist knows: business details, opening hours, services and prices, FAQs, policies and custom information. Changes are saved as drafts and only reach customers when you click **Publish**. **Test your AI** lets you chat as a customer, see which of your information was used and when it would hand over, without saving anything. This needs the database migrations in `supabase/migrations/` applied in order (the newest is 9).
+
+## Trying it without Meta or OpenAI
+
+Run `npm run check:env` to see what is configured. In mock mode (the default) the dashboard has a **Simulator** page: chat as a test customer and watch the receptionist answer, collect an appointment request or hand over to staff. Nothing leaves your machine. See [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md) and [AI_PROMPTS.md](AI_PROMPTS.md) for what the AI can and cannot do.
+
 ## Trying WhatsApp without Meta
 
 With the app running and a salon connected in mock mode, `node --env-file=.env.local scripts/simulate-whatsapp.mjs --phone-number-id <id> --text "Hi"` sends a correctly signed **simulated** webhook. See [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md) for the full walkthrough and for what has and has not been verified against real Meta.
@@ -36,6 +44,7 @@ With the app running and a salon connected in mock mode, `node --env-file=.env.l
 |---|---|
 | `npm run dev` | Dev server |
 | `npm test` | All automated tests (no external services needed) |
+| `npm run check:env` | Shows which environment variables are set (never their values) and what each mode still needs |
 | `npm run typecheck` | TypeScript strict check |
 | `npm run lint` | ESLint |
 | `npx next build` | Production build |

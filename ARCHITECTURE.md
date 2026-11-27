@@ -46,6 +46,18 @@ tests/              db (RLS via PGlite), unit, api
 
 Rule: route handlers and React components stay thin. Business logic lives in `src/lib/*` so it can be tested without HTTP.
 
+## The AI receptionist
+
+For each inbound message the job worker runs: gate (paused, AI off, opted out, already answered) -> deterministic handover rules (the model is skipped for sensitive topics) -> model call through a provider (`mock` or `openai`, chosen by `AI_MODE`) -> schema validation -> reply validation -> appointment-field validation -> one transaction (`apply_ai_decision`) that queues the reply, saves collected fields, opens a handover and pauses the AI, or creates a `PENDING` appointment request -> a `send_message` job delivers it through the WhatsApp provider (`mock` or `live`, chosen by `WHATSAPP_MODE`). The model only influences what is said; code decides what happens. See AI_PROMPTS.md.
+
+## Knowledge Centre and publishing
+
+Owners edit their information in the Knowledge Centre. Every edit is a **draft**: new rows start unpublished, and edits to published rows are held in a `draft` column, so what customers are told never changes mid-edit. **Publish** validates (friendly errors in the app, CHECK constraints in the database) and promotes everything in one transaction. The AI receptionist reads only published content, retrieved per question with PostgreSQL full-text search (OR semantics, synonyms, recent conversation context, the owner's own keywords). **Test Your AI** runs the same decision code without saving anything and can include drafts as a preview. Browser sessions cannot write live columns at all, so the draft step cannot be bypassed. Details: DATABASE_SCHEMA.md.
+
+## Modules (2.0 plan)
+
+A modular monolith: one Next.js app and one database, each module a folder under `src/lib/<module>` with its routes and screens, sharing auth, RLS, the job queue and the WhatsApp layer. Built: AI Receptionist, Knowledge Centre. Planned: Customer CRM, Lead Management, Appointment Management, Follow-up and Campaigns, Business Insights; Staff Handover has its backend but no screens yet. See BUILD_PLAN.md.
+
 ## Key patterns
 
 - **Idempotency:** `webhook_events(source,event_id)` unique; `messages(salon_id,wa_message_id)` unique; `messages(in_reply_to)` unique for AI replies, so a retried job can never send two answers; `jobs.dedupe_key` unique.

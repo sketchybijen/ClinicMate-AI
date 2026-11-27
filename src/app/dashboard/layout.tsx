@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/dashboard/sidebar";
+import { whatsappMode } from "@/lib/whatsapp/client";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createSupabaseServerClient();
@@ -19,7 +20,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Sidebar salonName={membership.salons?.name ?? "Your salon"} userEmail={user.email} />
+      <Sidebar salonName={membership.salons?.name ?? "Your salon"} userEmail={user.email} showSimulator={whatsappMode() === "mock"} />
       <main className="min-w-0 flex-1 bg-muted/30 p-4 md:p-8">{children}</main>
     </div>
   );

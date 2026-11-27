@@ -207,6 +207,9 @@ describe("POST /api/onboarding/whatsapp", () => {
     expect(saved).toMatchObject({ salon_id: "salon-1", phone_number_id: creds.phoneNumberId, status: "pending" });
     expect(saved.access_token_encrypted).toMatch(/^v1:/);
     expect(JSON.stringify(saved)).not.toContain(creds.accessToken);
+    // Manual connections must not touch columns from the embedded-signup migration.
+    expect(saved).not.toHaveProperty("connected_via");
+    expect(saved).not.toHaveProperty("registration_pin_encrypted");
   });
 
   it("never returns the token", async () => {

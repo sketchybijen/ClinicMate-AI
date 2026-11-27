@@ -115,10 +115,15 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
         alreadyReplied: (reply.count ?? 0) > 0,
       };
     },
-    async queueAiReply({ salonId, conversationId, inReplyTo, body, meta }) {
-      const { data } = must(await db.rpc("queue_outbound_message", {
-        p_salon_id: salonId, p_conversation_id: conversationId, p_body: body, p_sender_type: "ai",
-        p_in_reply_to: inReplyTo, p_sent_by: null, p_ai_meta: meta ?? null,
+    async queueAiReply({ salonId, conversationId, inReplyTo, body, meta, effects }) {
+      // One transaction: reply + collected fields + handover/pause + appointment request. Idempotent per inbound message.
+      const { data } = must(await db.rpc("apply_ai_decision", {
+        p_salon_id: salonId, p_conversation_id: conversationId, p_in_reply_to: inReplyTo, p_body: body, p_ai_meta: meta ?? null,
+        p_collected_fields: effects?.collectedFields ?? null,
+        p_handoff_reason: effects?.handoff?.reason ?? null, p_handoff_details: effects?.handoff?.details ?? null,
+        p_appointment: effects?.appointment ?? null,
+        // Sensitive handovers pause the AI; "information not available" ones do not.
+        p_pause_ai: effects?.handoff?.pauseAi ?? true,
       }));
       return { duplicate: Boolean(data?.duplicate), jobId: data?.job_id ?? null };
     },

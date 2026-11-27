@@ -136,7 +136,10 @@ describe("tenant isolation (Salon A user vs Salon B data)", () => {
 
   it("cannot update or delete Salon B's service (0 rows affected)", async () => {
     const { service } = idsOf("B");
-    const upd = await asA(() => db.query("update services set name = 'pwned' where id = $1", [service]));
+    // Live columns are no longer directly updatable by anyone (edits go through drafts); and the draft
+    // column of another salon's row is invisible to RLS, so that update affects nothing either.
+    await expect(asA(() => db.query("update services set name = 'pwned' where id = $1", [service]))).rejects.toThrow(/permission denied/);
+    const upd = await asA(() => db.query("update services set draft = '{\"name\":\"pwned\"}'::jsonb where id = $1", [service]));
     expect(upd.affectedRows).toBe(0);
     const del = await asA(() => db.query("delete from services where id = $1", [service]));
     expect(del.affectedRows).toBe(0);
@@ -187,6 +190,11 @@ describe("credentials and server-only tables", () => {
   it("browser sessions cannot read the encrypted access token", async () => {
     await expect(asA(() => db.query("select access_token_encrypted from whatsapp_accounts"))).rejects.toThrow(/permission denied/);
     await expect(asA(() => db.query("select * from whatsapp_accounts"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("browser sessions cannot read the registration PIN or connection method columns", async () => {
+    await expect(asA(() => db.query("select registration_pin_encrypted from whatsapp_accounts"))).rejects.toThrow(/permission denied/);
+    await expect(asA(() => db.query("select connected_via from whatsapp_accounts"))).rejects.toThrow(/permission denied/);
   });
 
   it("browser sessions cannot write whatsapp_accounts", async () => {

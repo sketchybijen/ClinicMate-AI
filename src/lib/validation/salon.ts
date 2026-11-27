@@ -54,31 +54,27 @@ export const onboardingSalonSchema = z.object({
 });
 export type OnboardingSalonInput = z.infer<typeof onboardingSalonSchema>;
 
+/**
+ * Salon fields that are NOT knowledge shown to customers and may be edited directly.
+ * Name, address, contact details, opening hours and parking are knowledge: edit them in the
+ * Knowledge Centre (draft, then publish), see lib/validation/knowledge.ts.
+ */
 export const salonUpdateSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
     category: z.enum(SALON_CATEGORIES),
-    addressLine1: z.string().trim().min(1).max(120),
-    addressLine2: optionalText(120),
-    city: z.string().trim().min(1).max(80),
-    postcode: ukPostcodeSchema,
-    phone: ukPhoneSchema,
-    email: z.union([z.literal(""), z.email()]).transform((v) => (v === "" ? null : v)).nullable(),
-    website: optionalText(200),
     timezone: z.string().min(1).max(60),
     currency: z.string().length(3).toUpperCase(),
-    openingHours: openingHoursSchema,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Provide at least one field to update");
 
+/**
+ * Settings that are NOT knowledge shown to customers. Policies, booking instructions and the greeting
+ * live in the Knowledge Centre (draft, then publish).
+ */
 export const settingsUpdateSchema = z
   .object({
     aiEnabled: z.boolean(),
-    greetingMessage: optionalText(500),
-    cancellationPolicy: optionalText(2000),
-    depositPolicy: optionalText(2000),
-    bookingInstructions: optionalText(2000),
     notificationEmails: z.array(z.email()).max(10),
     notifyOnHandoff: z.boolean(),
     notifyOnAppointmentRequest: z.boolean(),

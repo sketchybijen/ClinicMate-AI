@@ -1,17 +1,19 @@
 import { randomUUID } from "node:crypto";
 
 /**
- * Thin client for the WhatsApp Cloud API (Graph API). Two modes, chosen by WHATSAPP_MODE:
- *   live  real HTTPS calls to graph.facebook.com
- *   mock  nothing leaves this machine; sends return an id starting with "wamid.MOCK."
- *         so simulated messages can always be told apart from real ones.
+ * WhatsApp Cloud API (Graph API) client with two interchangeable providers behind one interface.
+ * WHATSAPP_MODE picks the provider at call time, so going live is configuration, not code:
+ *   live  liveWhatsAppProvider: real HTTPS calls to graph.facebook.com
+ *   mock  mockWhatsAppProvider: nothing leaves this machine; sends return an id starting with
+ *         "wamid.MOCK." so simulated messages can always be told apart from real ones.
+ * Callers use sendTextMessage() / getWhatsAppProvider() and never branch on the mode themselves.
  */
 export const MOCK_ID_PREFIX = "wamid.MOCK.";
 export const isMockMessageId = (id: string | null | undefined) => Boolean(id?.startsWith(MOCK_ID_PREFIX));
 
 export type WhatsAppMode = "live" | "mock";
 const mode = (): WhatsAppMode => (process.env.WHATSAPP_MODE === "live" ? "live" : "mock");
-const graphBase = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v21.0"}`;
+export const graphBase = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v21.0"}`;
 
 export class WhatsAppSendError extends Error {
   constructor(
@@ -42,7 +44,7 @@ export function classifyGraphError(status: number, body: GraphError | null): Wha
   return new WhatsAppSendError(message, false, "other", code);
 }
 
-async function graphFetch(url: string, init: RequestInit, timeoutMs = 10_000): Promise<{ status: number; body: unknown }> {
+export async function graphFetch(url: string, init: RequestInit, timeoutMs = 10_000): Promise<{ status: number; body: unknown }> {
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
     const body = await res.json().catch(() => null);
@@ -60,13 +62,17 @@ export interface SendTextInput {
   body: string;
 }
 
-/** Sends a free-form text message. Returns the WhatsApp message id (wamid). */
-export async function sendTextMessage(input: SendTextInput): Promise<{ messageId: string; mode: WhatsAppMode }> {
-  if (mode() === "mock") {
-    console.info(`[whatsapp:mock] would send to ${input.to}: ${input.body.slice(0, 80)}`);
-    return { messageId: `${MOCK_ID_PREFIX}${randomUUID()}`, mode: "mock" };
-  }
+export interface VerifiedNumber { displayPhoneNumber: string | null; verifiedName: string | null }
 
+export interface WhatsAppProvider {
+  readonly mode: WhatsAppMode;
+  /** Sends a free-form text message. Returns the WhatsApp message id (wamid). */
+  sendText(input: SendTextInput): Promise<{ messageId: string; mode: WhatsAppMode }>;
+  /** Checks a phone number id and token. The mock provider cannot verify anything and says so by returning nulls. */
+  verifyCredentials(phoneNumberId: string, accessToken: string): Promise<VerifiedNumber>;
+}
+
+async function liveSendText(input: SendTextInput): Promise<{ messageId: string; mode: WhatsAppMode }> {
   const { status, body } = await graphFetch(`${graphBase()}/${encodeURIComponent(input.phoneNumberId)}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
@@ -85,11 +91,9 @@ export async function sendTextMessage(input: SendTextInput): Promise<{ messageId
   throw classifyGraphError(status, body as GraphError | null);
 }
 
-export interface VerifiedNumber { displayPhoneNumber: string | null; verifiedName: string | null }
-
 /**
  * Checks that a phone number id and token work by reading the number's profile.
- * Only meaningful in live mode; in mock mode there is nothing to verify against.
+ * Always a real call; use getWhatsAppProvider().verifyCredentials to respect the configured mode.
  */
 export async function verifyCredentials(phoneNumberId: string, accessToken: string): Promise<VerifiedNumber> {
   const { status, body } = await graphFetch(
@@ -102,5 +106,25 @@ export async function verifyCredentials(phoneNumberId: string, accessToken: stri
   }
   throw classifyGraphError(status, body as GraphError | null);
 }
+
+export const mockWhatsAppProvider: WhatsAppProvider = {
+  mode: "mock",
+  async sendText(input) {
+    console.info(`[whatsapp:mock] would send to ${input.to}: ${input.body.slice(0, 80)}`);
+    return { messageId: `${MOCK_ID_PREFIX}${randomUUID()}`, mode: "mock" };
+  },
+  async verifyCredentials() { return { displayPhoneNumber: null, verifiedName: null }; },
+};
+
+export const liveWhatsAppProvider: WhatsAppProvider = {
+  mode: "live",
+  sendText: liveSendText,
+  verifyCredentials,
+};
+
+export const getWhatsAppProvider = (): WhatsAppProvider => (mode() === "live" ? liveWhatsAppProvider : mockWhatsAppProvider);
+
+/** Sends through whichever provider WHATSAPP_MODE selects. */
+export const sendTextMessage = (input: SendTextInput) => getWhatsAppProvider().sendText(input);
 
 export const whatsappMode = mode;

@@ -1,6 +1,9 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createDeliveryStore, createJobStore, createProcessorStore } from "@/lib/database/messaging";
+import { createReceptionistStore } from "@/lib/database/ai";
+import { createReceptionist } from "@/lib/ai/receptionist";
+import { getAiProvider } from "@/lib/ai/provider-factory";
 import { processInboundMessage, type ReplyGenerator } from "@/lib/conversation/processor";
 import { deliverOutboundMessage } from "@/lib/whatsapp/delivery";
 import { decryptSecret } from "@/lib/security/crypto";
@@ -12,17 +15,18 @@ const messageIdOf = (payload: Record<string, unknown>) => {
 };
 
 /**
- * Registers what each job type does. Phase 3 passes `generateReply` (the AI service) here;
- * until then inbound messages are stored and gated but not auto-answered.
+ * Registers what each job type does. The AI engine comes from configuration (AI_MODE=mock|live);
+ * tests can pass their own `generateReply`.
  */
 export function buildHandlers(options: { generateReply?: ReplyGenerator } = {}): Record<string, JobHandler> {
   const db = createSupabaseAdminClient();
   const deliveryStore = createDeliveryStore(db);
   const processorStore = createProcessorStore(db);
+  const generateReply = options.generateReply ?? createReceptionist({ provider: getAiProvider(), store: createReceptionistStore(db) });
 
   return {
     async process_inbound_message(payload) {
-      const result = await processInboundMessage(messageIdOf(payload), { store: processorStore, generateReply: options.generateReply });
+      const result = await processInboundMessage(messageIdOf(payload), { store: processorStore, generateReply });
       if (result.outcome === "missing") throw new PermanentJobError("Inbound message no longer exists");
       return result;
     },

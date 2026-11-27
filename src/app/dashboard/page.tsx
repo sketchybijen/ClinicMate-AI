@@ -1,8 +1,12 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CalendarClock, Inbox, MessageSquarePlus, Bot, PhoneCall } from "lucide-react";
 import { requireSalonContext } from "@/lib/api/auth";
 import { getDashboardSummary } from "@/lib/database/dashboard";
 import { Badge } from "@/components/ui/badge";
+import { ConnectionBadge } from "@/components/settings/connection-badge";
+import { whatsappMode } from "@/lib/whatsapp/client";
+import { describeConnection } from "@/lib/whatsapp/status";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata = { title: "Overview" };
@@ -58,9 +62,14 @@ export default async function OverviewPage() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><PhoneCall className="size-4" /> WhatsApp</CardTitle></CardHeader>
           <CardContent>
-            {whatsapp?.status === "connected"
-              ? <Badge className="bg-success text-success-foreground hover:bg-success">Connected {whatsapp.number ?? ""}</Badge>
-              : <Badge className="bg-warning text-warning-foreground hover:bg-warning">Not connected</Badge>}
+            <div className="flex items-center gap-3">
+              <ConnectionBadge {...describeConnection(whatsapp ? { status: whatsapp.status, last_error: null } : null, whatsappMode())} />
+              {whatsapp?.status !== "connected" && (
+                <Link href="/dashboard/settings" className="text-sm font-medium underline-offset-4 hover:underline">
+                  {whatsapp ? "Review connection" : "Connect WhatsApp"}
+                </Link>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>

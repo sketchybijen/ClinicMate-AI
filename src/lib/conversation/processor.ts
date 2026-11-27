@@ -7,6 +7,8 @@
  * (the AI service). Until then no generator is configured and the outcome is
  * "awaiting_ai": the message is stored and visible to staff, and nothing is sent.
  */
+import type { Effects } from "@/lib/ai/types";
+
 export interface InboundContext {
   message: { id: string; direction: string; type: string; body: string; salonId: string; conversationId: string };
   conversation: { aiPaused: boolean };
@@ -18,10 +20,10 @@ export interface InboundContext {
 export interface ProcessorStore {
   getInboundContext(messageId: string): Promise<InboundContext | null>;
   /** Queue an outbound AI reply; idempotent per inbound message. */
-  queueAiReply(input: { salonId: string; conversationId: string; inReplyTo: string; body: string; meta?: Record<string, unknown> }): Promise<{ duplicate: boolean; jobId?: string | null }>;
+  queueAiReply(input: { salonId: string; conversationId: string; inReplyTo: string; body: string; meta?: Record<string, unknown>; effects?: Effects }): Promise<{ duplicate: boolean; jobId?: string | null }>;
 }
 
-export interface GeneratedReply { body: string; meta?: Record<string, unknown> }
+export interface GeneratedReply { body: string; meta?: Record<string, unknown>; effects?: Effects }
 export type ReplyGenerator = (ctx: InboundContext) => Promise<GeneratedReply | null>;
 
 export type ProcessOutcome =
@@ -52,7 +54,7 @@ export async function processInboundMessage(
   if (!reply) return { outcome: "no_reply" };
   const queued = await deps.store.queueAiReply({
     salonId: ctx.message.salonId, conversationId: ctx.message.conversationId,
-    inReplyTo: ctx.message.id, body: reply.body, meta: reply.meta,
+    inReplyTo: ctx.message.id, body: reply.body, meta: reply.meta, effects: reply.effects,
   });
   return { outcome: queued.duplicate ? "skipped_already_replied" : "reply_queued", replyJobId: queued.jobId };
 }

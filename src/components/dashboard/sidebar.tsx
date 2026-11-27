@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, LogOut, MessageCircleHeart, type LucideIcon } from "lucide-react";
+import { BookOpen, FlaskConical, LayoutDashboard, LogOut, MessageCircleHeart, Settings, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -10,10 +10,16 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 /** Only pages that exist are listed; entries are added as each screen is built. */
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/knowledge", label: "Knowledge Centre", icon: BookOpen },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
-export function Sidebar({ salonName, userEmail }: { salonName: string; userEmail: string | undefined }) {
+/** Shown only while WhatsApp is in mock mode (decided on the server). */
+const SIMULATOR_NAV = { href: "/dashboard/simulator", label: "Simulator", icon: FlaskConical };
+
+export function Sidebar({ salonName, userEmail, showSimulator = false }: { salonName: string; userEmail: string | undefined; showSimulator?: boolean }) {
   const pathname = usePathname();
+  const items = showSimulator ? [...NAV, SIMULATOR_NAV] : NAV;
   const router = useRouter();
 
   async function signOut() {
@@ -34,7 +40,7 @@ export function Sidebar({ salonName, userEmail }: { salonName: string; userEmail
         </div>
       </div>
       <nav className="flex gap-1 px-2 pb-2 md:flex-1 md:flex-col md:pb-0">
-        {NAV.map(({ href, label, icon: Icon }) => {
+        {items.map(({ href, label, icon: Icon }) => {
           const active = href === "/dashboard" ? pathname === href : pathname.startsWith(href);
           return (
             <Link

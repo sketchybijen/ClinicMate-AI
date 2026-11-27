@@ -1,15 +1,14 @@
 import { requireSalonContext } from "@/lib/api/auth";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
-import { ApiError, notFound } from "@/lib/api/errors";
-import { checkPostcodeExists } from "@/lib/address/postcode";
+import { notFound } from "@/lib/api/errors";
 import { salonUpdateSchema, settingsUpdateSchema } from "@/lib/validation/salon";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
-const salonColumns = "id, name, category, address_line1, address_line2, city, postcode, phone, email, website, timezone, currency, opening_hours";
+const salonColumns = "id, name, category, timezone, currency";
 
-/** GET /api/settings — salon profile, AI/policy settings and WhatsApp connection status. */
+/** GET /api/settings — non-knowledge settings and WhatsApp connection status. Business information and policies: see /api/knowledge. */
 export async function GET() {
   try {
     const { supabase, salonId } = await requireSalonContext();
@@ -32,7 +31,7 @@ const patchSchema = z.object({
   settings: settingsUpdateSchema.optional(),
 });
 
-/** PATCH /api/settings — owners and admins only (also enforced by RLS). */
+/** PATCH /api/settings — owners and admins only (also enforced by RLS). Knowledge fields are not accepted here. */
 export async function PATCH(req: Request) {
   try {
     const { supabase, salonId } = await requireSalonContext({ roles: ["owner", "admin"] });
@@ -41,24 +40,10 @@ export async function PATCH(req: Request) {
     if (body.salon) {
       const s = body.salon;
       const update = {
-        ...(s.name !== undefined && { name: s.name }),
         ...(s.category !== undefined && { category: s.category }),
-        ...(s.addressLine1 !== undefined && { address_line1: s.addressLine1 }),
-        ...(s.addressLine2 !== undefined && { address_line2: s.addressLine2 }),
-        ...(s.city !== undefined && { city: s.city }),
-        ...(s.postcode !== undefined && { postcode: s.postcode }),
-        ...(s.phone !== undefined && { phone: s.phone }),
-        ...(s.email !== undefined && { email: s.email }),
-        ...(s.website !== undefined && { website: s.website }),
         ...(s.timezone !== undefined && { timezone: s.timezone }),
         ...(s.currency !== undefined && { currency: s.currency }),
-        ...(s.openingHours !== undefined && { opening_hours: s.openingHours }),
       };
-      if (s.postcode && (await checkPostcodeExists(s.postcode)) === "not_found") {
-        throw new ApiError(422, "validation_error", "Invalid input", [
-          { path: "postcode", message: "We couldn't find that postcode. Please check it and try again." },
-        ]);
-      }
       const { error } = await supabase.from("salons").update(update).eq("id", salonId);
       if (error) throw error;
     }
@@ -66,10 +51,6 @@ export async function PATCH(req: Request) {
       const s = body.settings;
       const update = {
         ...(s.aiEnabled !== undefined && { ai_enabled: s.aiEnabled }),
-        ...(s.greetingMessage !== undefined && { greeting_message: s.greetingMessage }),
-        ...(s.cancellationPolicy !== undefined && { cancellation_policy: s.cancellationPolicy }),
-        ...(s.depositPolicy !== undefined && { deposit_policy: s.depositPolicy }),
-        ...(s.bookingInstructions !== undefined && { booking_instructions: s.bookingInstructions }),
         ...(s.notificationEmails !== undefined && { notification_emails: s.notificationEmails }),
         ...(s.notifyOnHandoff !== undefined && { notify_on_handoff: s.notifyOnHandoff }),
         ...(s.notifyOnAppointmentRequest !== undefined && { notify_on_appointment_request: s.notifyOnAppointmentRequest }),

@@ -12,3 +12,10 @@ export const replySchema = z.object({
 });
 
 export const uuidSchema = z.uuid();
+
+/** What the browser sends after Meta's Embedded Signup pop-up completes. */
+export const embeddedSignupSchema = z.object({
+  code: z.string().trim().min(10, "Missing authorisation code").max(2000),
+  phoneNumberId: z.string().trim().regex(/^\d{5,25}$/, "Invalid phone number ID"),
+  wabaId: z.string().trim().regex(/^\d{5,25}$/, "Invalid WhatsApp Business Account ID"),
+});
