@@ -4,7 +4,7 @@ An AI WhatsApp receptionist for independent beauty salons. It answers routine qu
 
 Stack: Next.js 16 (App Router, TypeScript strict), Tailwind 4 + shadcn/ui, Supabase (Postgres, Auth, RLS), Meta WhatsApp Cloud API, OpenAI, Resend, Vercel.
 
-> Status: Phase 1 of 7 (foundation) is built and tested locally. See [BUILD_PLAN.md](BUILD_PLAN.md) for what works, what does not yet, and what is simulated.
+> Status: Phases 1-2 of 7 (foundation, WhatsApp plumbing) are built and tested locally. Nothing has been verified against real Meta yet and the AI arrives in Phase 3. See [BUILD_PLAN.md](BUILD_PLAN.md) for what works, what does not yet, and what is simulated.
 
 ## Prerequisites
 
@@ -25,6 +25,10 @@ npm run dev                    # http://localhost:3000
 Minimum variables for Phase 1: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. In Supabase → Authentication → URL Configuration add `http://localhost:3000/auth/callback` as a redirect URL. For quick local testing you can turn off "Confirm email".
 
 Keep `WHATSAPP_MODE=mock` and `AI_MODE=mock` until you have real credentials. Mock mode never contacts Meta or OpenAI and is labelled as simulated everywhere it is used.
+
+## Trying WhatsApp without Meta
+
+With the app running and a salon connected in mock mode, `node --env-file=.env.local scripts/simulate-whatsapp.mjs --phone-number-id <id> --text "Hi"` sends a correctly signed **simulated** webhook. See [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md) for the full walkthrough and for what has and has not been verified against real Meta.
 
 ## Commands
 

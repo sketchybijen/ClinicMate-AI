@@ -1,13 +1,13 @@
 # ClinicMate AI — Build Plan
 
-Last updated: 2026-11-27 (end of Phase 1, Days 1–2)
+Last updated: 2026-11-27 (end of Phase 2, Days 3–4)
 
 ## Status at a glance
 
 | Phase | Days | Scope | Status |
 |---|---|---|---|
 | 1 | 1–2 | Foundation: project, DB migrations, auth, memberships, RLS | **Built and tested locally. Not deployed.** |
-| 2 | 3–4 | WhatsApp Cloud API: webhook, send, dedupe, storage | Not started |
+| 2 | 3–4 | WhatsApp Cloud API: webhook, send, dedupe, storage | **Built and tested with simulated Meta. Not tried against real Meta.** |
 | 3 | 5–6 | AI service, retrieval, validation, handover rules | Not started |
 | 4 | 7–8 | Appointment requests, handoffs, notifications | Not started |
 | 5 | 9–10 | Dashboard: inbox, requests, manual reply, pause/resume | Not started (overview + login + onboarding done) |
@@ -28,10 +28,22 @@ Phase 1
 - AES-256-GCM encryption helper for WhatsApp tokens.
 - 84 automated tests (66 database/RLS against real SQL via PGlite, 18 unit/API).
 
+Phase 2
+- Webhook `GET` verification and `POST` with HMAC signature check on the raw body, 1 MB cap.
+- Atomic ingestion (`ingest_inbound_message`): dedupe, customer, conversation, message, unread count, job, all in one transaction.
+- Delivery receipts with forward-only status; staff reply API with 24-hour window and opt-out checks; outbound delivery with retries and backoff.
+- Job runner (claim, retry, dead-letter), `after()` processing after the 200, cron safety-net routes.
+- `POST /api/onboarding/whatsapp` (encrypted token, live credential check, honest "pending" in mock mode, one-number-one-salon).
+- Inbound gate: paused, AI-off, opted-out and already-answered messages never get an automatic reply. The AI itself arrives in Phase 3.
+- `scripts/simulate-whatsapp.mjs` to send signed fake webhooks locally (clearly labelled as simulation).
+- 236 automated tests in total (84 database, 152 unit/route).
+
 ## Outstanding tasks
 
 Phase 1 leftovers
 - [ ] Deploy to Vercel and create the real Supabase project (needs your accounts — see "External credentials").
+- [ ] Apply migrations 4 and 5 to your Supabase project (SQL Editor), then run the simulator for a first real-database test.
+- [ ] Phase 2 against real Meta: follow WHATSAPP_SETUP.md with a Meta test number.
 - [ ] Re-run the RLS suite against a real Supabase instance (`supabase start`, needs Docker running).
 
 Everything else: phases 2–7 above, plus the remaining required docs being filled in as each phase lands (AI_PROMPTS.md is a design stub until Phase 3).
@@ -45,6 +57,12 @@ Everything else: phases 2–7 above, plus the remaining required docs being fill
 - No known functional bugs. Limitations:
 - The dashboard sidebar lists only Overview; other screens are added as they are built (no dead links).
 - Onboarding shows WhatsApp as "not connected". The connect flow (`POST /api/onboarding/whatsapp`) arrives in Phase 2.
+- Inbound messages are stored but not answered until Phase 3 (no AI yet). This is intentional and tested (`awaiting_ai`).
+- Only text is read. Images, voice notes and other types are stored as `[image]` etc. with no body.
+- A job left `processing` after a crash on its final attempt is not re-claimed (rare; visible in the `jobs` table).
+- WhatsApp has no idempotency key: a crash between Meta accepting a send and us saving its id can cause one duplicate message on retry.
+- A delivery receipt that arrives before we save the sent message's id is dropped (status stays `sent`).
+- Cron is daily on Vercel Hobby, so only the immediate `after()` run retries quickly.
 - A user can belong to only one salon in the MVP (enforced in `create_salon_with_owner`; the dashboard uses the oldest membership).
 - `purge_expired_data()` does not yet delete old appointment requests. Decide the retention rule in Phase 6.
 
@@ -54,7 +72,7 @@ Everything else: phases 2–7 above, plus the remaining required docs being fill
 |---|---|---|---|
 | Database + auth | Supabase | Project URL, anon key, service-role key | Before deploying Phase 1 |
 | Hosting | Vercel | Account linked to the Git repo | Before deploying Phase 1 |
-| WhatsApp | Meta for Developers + WhatsApp Business Account | App ID, **App Secret**, permanent system-user token, phone number ID | Phase 2 testing |
+| WhatsApp | Meta for Developers + WhatsApp Business Account | **App Secret**, test-number access token, phone number ID (verify token and encryption key are generated locally) | Now, to verify Phase 2 with real Meta |
 | AI | OpenAI | API key with billing enabled | Phase 3 |
 | Email | Resend | API key + verified sending domain | Phase 4 |
 | Errors (optional) | Sentry | DSN | Phase 6 |
@@ -71,6 +89,11 @@ Until these exist, WhatsApp and AI run in `mock` mode, clearly labelled, and not
 6. **Next.js 16 conventions**: `proxy.ts` instead of middleware, async route params, `cacheComponents` turned off (the scaffold enabled it; it conflicts with cookie-based dynamic pages and gives no benefit here).
 7. **Preferred date stored as a real `date`**; the AI must resolve "next Friday" to an ISO date using the salon's timezone or ask again.
 8. **Roles**: owner / admin / staff. Staff can handle conversations, requests and handovers. Owners and admins edit services, FAQs, settings. Only owners manage the team.
+
+9. **Messages are processed after the response with `after()`**, backed by the `jobs` table and a cron sweep, instead of an external queue (no Redis, no extra service).
+10. **Orchestration logic is separated from storage** (small store interfaces), so retry, window, opt-out and routing rules are unit-tested without a database; atomic multi-step writes live in SQL functions, tested on real SQL.
+11. **Webhook acknowledges unknown phone numbers with 200** and stores nothing, so Meta does not retry for days and no data crosses salons.
+12. **Mock mode never claims success**: sends are tagged `wamid.MOCK.`, and a mock-mode connection is saved as `pending`.
 
 ## Risks and blockers
 
@@ -94,4 +117,14 @@ Until these exist, WhatsApp and AI run in `mock` mode, clearly labelled, and not
 
 **What is NOT verified:** anything against a real Supabase project (sign-up emails, session cookies end to end, GoTrue behaviour), the browser UI, and deployment. These need your credentials.
 
-**Next phase (2):** WhatsApp webhook verification and signature checking, event dedupe, inbound storage, job queue + `after()` processing, outbound sending with a mock mode, `POST /api/onboarding/whatsapp`, 24-hour window enforcement.
+## Phase 2 report
+
+**Built:** see "Completed tasks, Phase 2".
+
+**Files:** `supabase/migrations/20261127000005_whatsapp_messaging.sql`; `src/lib/whatsapp/*` (signature, parse, client, window, delivery, ingest); `src/lib/jobs/*`; `src/lib/conversation/processor.ts`; `src/lib/database/messaging.ts`; `src/lib/api/cron.ts`; `src/lib/validation/whatsapp.ts`; routes `api/webhooks/whatsapp`, `api/onboarding/whatsapp`, `api/conversations/[id]/reply`, `api/cron/{jobs,purge}`; `scripts/simulate-whatsapp.mjs`; `vercel.json`; tests and docs.
+
+**Tests run:** `npm test` 236 passed; typecheck, lint and production build clean; signature check mutation-tested (tests fail when it is broken); live HTTP smoke test against the running server and your Supabase project.
+
+**What is NOT verified:** anything against Meta (inbound, sends, receipts, credential check); the full write path on your real Supabase until migration 5 is applied.
+
+**Next phase (3):** AI service: prompt files, salon knowledge retrieval, intent and structured output, server-side validation and safety rules, fallbacks, handover rules, pause/resume endpoints. It plugs into the existing inbound gate.

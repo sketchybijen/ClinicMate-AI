@@ -7,6 +7,7 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | `20261127000001_core_tables.sql` | All 14 tables, indexes, constraints, `updated_at` triggers, sign-up profile trigger |
 | `20261127000002_rls_and_grants.sql` | RLS policies, membership helper functions, column-level grants |
 | `20261127000004_uk_address_and_phone.sql` | Structured UK address on `salons`, postcode and +44 phone check constraints, new onboarding RPC signature |
+| `20261127000005_whatsapp_messaging.sql` | `ingest_inbound_message`, `record_message_status`, `queue_outbound_message` (atomic, service role only) and `messages.sent_by` |
 | `20261127000003_functions.sql` | `create_salon_with_owner`, `claim_jobs`, `search_faqs`, `dashboard_summary`, `purge_expired_data` |
 
 ## Tables
@@ -54,4 +55,7 @@ Column-level grants block edits to `salon_id`, customer details on requests, and
 - `claim_jobs(limit, job_id)` atomic job claim; service role only.
 - `search_faqs(salon_id, query, limit)` full-text ranked FAQ lookup (security invoker, so RLS applies).
 - `dashboard_summary(salon_id)` counts for the overview.
+- `ingest_inbound_message(...)` one transaction: webhook-event dedupe, customer upsert, conversation upsert, message insert, conversation summary and unread count, processing job. Returns `{duplicate: true}` for repeats. Service role only.
+- `record_message_status(...)` delivery receipts; status only moves forward (queued, sent, delivered, read); duplicates ignored. Service role only.
+- `queue_outbound_message(...)` creates the outbound message and its send job; checks the conversation belongs to the salon; idempotent per inbound message for AI replies. Service role only.
 - `purge_expired_data()` deletes conversations older than each salon's `data_retention_days`, orphaned customers, and old webhook/job rows; service role only.

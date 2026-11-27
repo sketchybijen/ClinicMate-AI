@@ -24,7 +24,11 @@
    node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"      # WHATSAPP_VERIFY_TOKEN, CRON_SECRET
    ```
 4. Deploy. Check `https://<your-domain>/api/health` returns `database: "ok"`.
-5. Cron (Phase 2+): `vercel.json` will schedule the job worker and the daily retention purge. Per-minute schedules need the Pro plan.
+5. Cron: `vercel.json` schedules a daily job sweep and the daily retention purge. Set `CRON_SECRET`; Vercel sends it automatically. Per-minute schedules need the Pro plan; on Hobby, normal processing still runs immediately after each webhook, and cron is only the safety net.
+
+## 2b. Meta webhook
+
+Set the callback URL to `https://<your-domain>/api/webhooks/whatsapp` and the verify token to your `WHATSAPP_VERIFY_TOKEN`. Run `GET /api/health` and confirm the app is up first. See WHATSAPP_SETUP.md.
 
 ## 3. Back up the encryption key
 
@@ -32,4 +36,4 @@ If `WHATSAPP_TOKEN_ENCRYPTION_KEY` is lost, stored WhatsApp tokens cannot be dec
 
 ## Status
 
-Not yet deployed. Phase 1 has been built and tested locally only.
+Not yet deployed. Phases 1-2 have been built and tested locally only.

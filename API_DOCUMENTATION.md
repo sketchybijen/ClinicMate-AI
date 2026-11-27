@@ -11,7 +11,7 @@ Status codes: 200/201 success, 400 malformed request, 401 not signed in, 403 no 
 
 Authentication is the Supabase session cookie. The salon is always derived from the signed-in user's membership. **Do not send `salon_id`; it is ignored.**
 
-## Implemented (Phase 1)
+## Implemented (Phases 1-2)
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -21,15 +21,21 @@ Authentication is the Supabase session cookie. The salon is always derived from 
 | GET | `/api/settings` | member | Salon profile, settings, WhatsApp connection status (never the token). |
 | PATCH | `/api/settings` | owner/admin | Body `{ salon?: {...}, settings?: {...} }`, each a partial update. |
 
+| GET | `/api/webhooks/whatsapp` | verify token | Meta's webhook handshake. Echoes `hub.challenge` only when `hub.verify_token` matches. |
+| POST | `/api/webhooks/whatsapp` | `X-Hub-Signature-256` | Incoming messages and delivery receipts. 401 bad signature, 400 not JSON, 413 over 1 MB, 500 if storage fails (Meta then retries), otherwise 200 `{received, messages, statuses, duplicates}`. Processing continues after the response. |
+| POST | `/api/onboarding/whatsapp` | owner/admin | Body `phoneNumberId`, `accessToken`, optional `wabaId`. Encrypts and stores the token (never returned). Live mode verifies with Meta and returns `status: connected`; mock mode returns `status: pending, verified: false`. 409 if the number belongs to another salon. |
+| POST | `/api/conversations/[id]/reply` | member | Body `{ body }` (max 4096). 409 `window_closed` / `opted_out`, 404 if not in your salon. Returns `{messageId, status, error, simulated}`; `status` may be `queued` (retry pending) or `failed` with a reason. |
+| GET | `/api/cron/jobs` | `Bearer CRON_SECRET` | Runs due and retryable background jobs. |
+| GET | `/api/cron/purge` | `Bearer CRON_SECRET` | Data-retention sweep. |
+
 Opening hours format: `{ "mon": {"open":"09:00","close":"17:30"}, "sun": {"closed": true} }`.
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 2 | `GET/POST /api/webhooks/whatsapp`, `POST /api/onboarding/whatsapp`, cron worker route |
 | 4 | `GET /api/appointment-requests`, `PATCH /api/appointment-requests/[id]`, `GET /api/handoffs`, `PATCH /api/handoffs/[id]` |
-| 5 | `GET /api/conversations`, `GET /api/conversations/[id]`, `POST .../reply`, `POST .../pause`, `POST .../resume` |
+| 5 | `GET /api/conversations`, `GET /api/conversations/[id]`, `POST .../pause`, `POST .../resume` (the reply endpoint is already built) |
 | 6 | `GET/POST /api/services`, `PATCH/DELETE /api/services/[id]`, `GET/POST /api/faqs`, `PATCH/DELETE /api/faqs/[id]` |
 
 ## UK address and phone rules
