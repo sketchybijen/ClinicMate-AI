@@ -12,6 +12,9 @@ import type { TaskDto, TeamMemberDto } from "@/lib/patients/dto";
 import { api, errorText, formatDateTime, inputClass } from "@/components/patients/api";
 import { Field, FormError } from "@/components/patients/shared";
 
+const KIND_LABEL: Record<string, string> = { new_lead: "New enquiry", awaiting_patient: "Waiting on patient", unanswered_enquiry: "Unanswered message" };
+const kindLabel = (k: string) => KIND_LABEL[k] ?? null;
+
 export function TaskList({ tasks, team, canEdit, userId }: { tasks: TaskDto[]; team: TeamMemberDto[]; canEdit: boolean; userId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,7 @@ export function TaskList({ tasks, team, canEdit, userId }: { tasks: TaskDto[]; t
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
+                    {kindLabel(t.kind) && <Badge variant="secondary">{kindLabel(t.kind)}</Badge>}
                     {t.priority === "high" && t.status === "open" && <Badge className="bg-warning text-warning-foreground hover:bg-warning">High priority</Badge>}
                     {canEdit && t.status === "open" && <Button size="xs" variant="outline" disabled={busy} onClick={() => mutate("PATCH", `/api/tasks/${t.id}`, { status: "done" }, "Task completed")}>Mark done</Button>}
                   </div>

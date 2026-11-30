@@ -75,7 +75,7 @@ export function TemplatesManager({ templates, canEdit }: { templates: TemplateDt
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {t.name}
                       <Badge variant="secondary">{CHANNEL_LABEL[t.channel]}</Badge>
-                      {t.category === "marketing" && <Badge variant="outline">Marketing, cannot be sent yet</Badge>}
+                      {t.category === "marketing" && <Badge variant="outline">Marketing</Badge>}
                       {!t.isActive && <Badge variant="outline">Inactive</Badge>}
                     </p>
                     <p className="line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">{t.body}</p>
@@ -114,7 +114,7 @@ export function TemplatesManager({ templates, canEdit }: { templates: TemplateDt
                   </select>
                 </Field>
               </div>
-              <p className="text-xs text-muted-foreground">Administrative templates are things like appointment reminders and forms. Marketing templates cannot be sent yet.</p>
+              <p className="text-xs text-muted-foreground">Administrative templates are things like appointment reminders and forms. Marketing templates can only be sent to patients who have given marketing consent for that channel. A &quot;Reply STOP&quot; line is added automatically.</p>
               {d.channel !== "whatsapp" && (
                 <Field label="Email subject" htmlFor="tpl-subject"><Input id="tpl-subject" maxLength={200} value={d.subject} onChange={(e) => set("subject", e.target.value)} /></Field>
               )}

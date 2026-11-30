@@ -170,5 +170,16 @@ Known incomplete:
 - The assistant answers for the primary location unless the conversation has a location. No confirmation reply on STOP.
 - Handover reasons are shown as prettified codes and may read awkwardly.
 
-### Next: Phase 5 (Phase 4 text below is kept for reference)
+### Phase 5 — Follow-up automations, consent and suppression: complete (2026-11-30), with the gaps below
+
+Migration 18; rules engine (tasks only), `can_contact`, consent-gated marketing sends, rule settings API and screen.
+
+Known incomplete:
+- Rules run once a day (Vercel Hobby cron limit) and on "Check now"; hourly needs a paid plan or an external pinger.
+- Recall (due-date based) automation waits for appointments (Phase 6). Automations never send messages by design; there are no bulk campaigns, only 1:1 marketing replies from the inbox.
+- WhatsApp marketing outside the 24-hour window needs approved templates (not built). Email marketing has a "Reply STOP" line but no one-click unsubscribe link or header.
+- No quiet-hours rule. Task escalation (raising priority of overdue tasks) is not built.
+- Screens have never been run in a browser.
+
+### Next: Phase 6 — Appointments, calendar, reminders (old Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

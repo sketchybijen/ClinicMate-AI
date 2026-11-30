@@ -16,12 +16,10 @@ import { cn } from "@/lib/utils";
 import { ChannelIcon, channelLabel, handoffText } from "./shared";
 
 const REPLY_ERRORS: Record<string, string> = {
-  opted_out: "This patient has opted out of messages, so nothing can be sent.",
   window_closed: "The 24-hour WhatsApp reply window has closed. Only an approved template can be sent now.",
   email_not_configured: "Email is not set up for this practice yet. Add a sender address in Settings, then Email.",
   email_not_verified: "The practice email domain has not been checked yet. Check it in Settings, then Email.",
   no_valid_email: "This patient has no valid email address on file.",
-  marketing_blocked: "Marketing messages cannot be sent yet.",
 };
 
 type TimelineItem = { kind: "message"; at: string; message: MessageDto } | { kind: "note"; at: string; note: NoteDto };

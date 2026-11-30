@@ -17,6 +17,7 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
 | **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
 | **`20261203000016_inbox`** | Conversation channel, subject, assignee, location; email message ids and statuses; `conversation_notes`, `message_templates`, `email_accounts`, `message_suggestions`; permission `templates.manage` |
+| **`20261204000018_automations`** | `automation_rules`; `messages.purpose`; task kinds `new_lead`, `awaiting_patient`; `run_automations`, `can_contact`, `queue_marketing_message` |
 | **`20261203000017_inbox_functions`** | `ingest_inbound_email`, `record_email_status`, `assign_conversation`, `resolve_message_suggestion`; `ingest_inbound_message` (one conversation per patient per channel); `apply_ai_decision` v3 (`p_as_suggestion`) |
 | **`20261202000015_knowledge_v2_functions`** | `ai_knowledge_items`, `ai_services`, `search_knowledge`, `publish_knowledge`, `discard_knowledge_drafts`, `publish_shared_knowledge`, `discard_shared_knowledge_drafts`, `review_knowledge_item`, `restore_knowledge_version` |
 | **`20261201000013_crm_functions`** | Contact normalisation, audit and consent triggers, `upsert_patient_from_payload`, `resolve_patient_match_review`, `record_consent`, `consent_status`, `search_patients`, `patient_timeline`, `export_patient_data`, `erase_patient`; `ingest_inbound_message` / `apply_ai_decision` / `purge_expired_data` updated |
@@ -149,3 +150,15 @@ Phase 4: `email_accounts`, `message_templates`. Phase 5: `automation_rules`, `ca
 | `message_suggestions` | A drafted reply for a person to approve | written by the server; one per inbound message; **email is never auto-replied** |
 
 Inbound email: `ingest_inbound_email` is duplicate-safe (event id and Message-ID), practice-scoped, attaches to a patient only when exactly one has that address (a shared address creates a new enquiry), and clears an "invalid" mark when the patient writes in. `record_email_status`: delivery moves forward only; a **bounce** marks the address invalid; a **spam complaint** withdraws email consent (marketing, reminders, recall, service messages), which blocks all further email to that patient, and raises a high-priority task.
+
+## Automations and consent-gated contact (Phase 5)
+
+| Object | Purpose | Notable rules |
+|---|---|---|
+| `automation_rules` | Per-practice setting for each of three rules (`unanswered_enquiry` 4h, `new_lead_no_contact` 24h, `awaiting_patient_chase` 72h by default; no row = default) | read: any member; write: `automations.manage`; assignee must work in the practice; audited |
+| `run_automations(practice?)` | Creates follow-up **tasks** only, never messages | service role only; idempotent through task dedupe keys (a completed task is not recreated for the same trigger; a new unanswered message makes a new one); ignores opted-out patients, closed conversations and anything older than 14/30/60 days so a first run does not flood staff; skips an assignee who has left |
+| `can_contact(patient, channel, purpose)` | One answer used by every sender: `{allowed, reason}` | `service` and `reminders`: allowed unless withdrawn; `recall` and `marketing`: need a recorded grant for that channel; opted-out, withdrawn and bounced/no-address are refused |
+| `queue_marketing_message(...)` | Checks `can_contact` and queues in one transaction, appends "Reply STOP", sets `messages.purpose = 'marketing'` | service role only |
+| `messages.purpose` | `service` or `marketing` | records which kind of message each one was |
+
+Suppression is the consent ledger plus `patients.opted_out` plus `patient_contacts.invalid_at` (bounces); there is no separate list.

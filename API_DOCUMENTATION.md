@@ -121,3 +121,13 @@ Errors specific to the CRM: **409 `possible_duplicate`** (create) with candidate
 | GET, PUT | `/api/email-account` | any member / `integrations.manage` | Sending identity. Verification fields are server-owned |
 | POST | `/api/email-account/verify` | `integrations.manage` | Asks the email provider whether the domain is verified. 409 `domain_not_verified` |
 | POST | `/api/webhooks/email` | Svix signature | Inbound mail and delivery events. Routed **only** by the recipient's inbound token. Not verified against real Resend |
+
+## Automations and marketing (Phase 5)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/api/automations` | any member | The three follow-up rules with current settings (defaults when unsaved) |
+| PUT | `/api/automations` | `automations.manage` | `{ruleType, enabled, thresholdHours (1-1440), priority, assignedTo}`; unknown fields refused; 422 if the assignee cannot work in the practice |
+| POST | `/api/automations/run` | `automations.manage` | "Check now" for the signed-in practice. Returns how many tasks each rule created |
+| GET | `/api/cron/automations` | `CRON_SECRET` | Runs every practice (daily) |
+| POST | `/api/conversations/[id]/reply` | `conversations.reply` | With a **marketing template**: 422 `marketing_blocked` (no recorded consent / no usable contact), 409 `opted_out` (withdrawn). Allowed sends get a "Reply STOP" line |

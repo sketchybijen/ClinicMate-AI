@@ -50,7 +50,8 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 - No inbox, patient CRM, consent ledger, audit log, email, automations, calendar, documents or PMS integrations yet (Phases 2–7).
 - Patients (Phase 2): no merge of two existing patients, no CSV import/export UI yet (the duplicate-safe import engine and review queue exist and are tested; the import screens are Phase 7), no UI to edit a patient's preferred location.
 - Business details are edited for the **primary** location only until Knowledge Centre v2.
-- Inbox (Phase 4): email untested against real Resend, attachments ignored, no WhatsApp templates, marketing sends blocked until Phase 5.
+- Inbox (Phase 4): email untested against real Resend, attachments ignored, no WhatsApp templates, no email unsubscribe link (only a "Reply STOP" line).
+- Automations (Phase 5): run daily, create tasks only; recall automation waits for appointments (Phase 6).
 - Nothing verified against real Meta, OpenAI or Resend.
 
 ## Documentation

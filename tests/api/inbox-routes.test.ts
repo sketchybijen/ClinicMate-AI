@@ -47,7 +47,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 const queueStaffMessage = vi.fn(async () => ({ messageId: "msg-1", jobId: "job-1" }));
-vi.mock("@/lib/database/messaging", () => ({ queueStaffMessage: (...a: unknown[]) => (queueStaffMessage as (...x: unknown[]) => unknown)(...a) }));
+const queueMarketingMessage = vi.fn(async () => ({ messageId: "msg-m", jobId: "job-m" }));
+vi.mock("@/lib/database/messaging", () => ({
+  queueStaffMessage: (...a: unknown[]) => (queueStaffMessage as (...x: unknown[]) => unknown)(...a),
+  queueMarketingMessage: (...a: unknown[]) => (queueMarketingMessage as (...x: unknown[]) => unknown)(...a),
+}));
 vi.mock("@/lib/jobs/run", () => ({ runPendingJobs: vi.fn(async () => ({ ran: 1 })) }));
 const getEmailAccount = vi.fn();
 vi.mock("@/lib/database/inbox", () => ({
@@ -73,7 +77,7 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const P = (id: string) => params(id) as any;
 
 beforeEach(() => {
-  role = "receptionist"; signedIn = true; tables = {}; rpcs = {}; calls.length = 0; rpcCalls.length = 0; queueStaffMessage.mockClear();
+  role = "receptionist"; signedIn = true; tables = {}; rpcs = {}; calls.length = 0; rpcCalls.length = 0; queueStaffMessage.mockClear(); queueMarketingMessage.mockClear();
   getEmailAccount.mockResolvedValue({ fromEmail: "reception@elm.example" });
   requirePracticeContext.mockReset();
   requirePracticeContext.mockImplementation(async (opts?: { permission?: Permission | Permission[] }) => {
@@ -222,7 +226,7 @@ describe("reply: email", () => {
     expect(await code(res)).toBe(expected);
     expect(queueStaffMessage).not.toHaveBeenCalled();
   });
-  it("blocks marketing templates and templates for the wrong channel, whatever the channel", async () => {
+  it("blocks marketing templates without consent, and templates for the wrong channel", async () => {
     ready();
     tables.message_templates = { data: { category: "marketing", channel: "any", is_active: true } };
     const res = await reply(json({ body: "Offer!", templateId: OTHER }), P(CONV));
@@ -236,6 +240,23 @@ describe("reply: email", () => {
     expect((await reply(json({ body: "Hi", templateId: OTHER }), P(CONV))).status).toBe(201);
     expect(queueStaffMessage).toHaveBeenCalledTimes(1);
     void res;
+  });
+  it("sends a marketing template only when can_contact allows it, through the marketing queue", async () => {
+    ready();
+    tables.message_templates = { data: { category: "marketing", channel: "any", is_active: true } };
+    rpcs.can_contact = { data: { allowed: false, reason: "consent_withdrawn" } };
+    let res = await reply(json({ body: "Offer", templateId: OTHER }), P(CONV));
+    expect(res.status).toBe(409);
+    expect(await code(res)).toBe("opted_out");
+    rpcs.can_contact = { data: { allowed: false, reason: "no_contact" } };
+    expect((await reply(json({ body: "Offer", templateId: OTHER }), P(CONV))).status).toBe(422);
+    expect(queueMarketingMessage).not.toHaveBeenCalled();
+    rpcs.can_contact = { data: { allowed: true, reason: null } };
+    res = await reply(json({ body: "Offer", templateId: OTHER }), P(CONV));
+    expect(res.status).toBe(201);
+    expect(queueMarketingMessage).toHaveBeenCalledTimes(1);
+    expect(queueStaffMessage).not.toHaveBeenCalled();
+    expect(rpcCalls).toContainEqual({ name: "can_contact", args: { p_patient_id: OTHER, p_channel: "email", p_purpose: "marketing" } });
   });
   it("marks an approved suggestion as used (best effort)", async () => {
     ready();

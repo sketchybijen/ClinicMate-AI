@@ -149,6 +149,14 @@ export async function queueStaffMessage(db: SupabaseClient, input: { practiceId:
   return { messageId: data.message_id as string, jobId: data.job_id as string };
 }
 
+/** A marketing message: the consent check and the queueing happen in one database step (queue_marketing_message). */
+export async function queueMarketingMessage(db: SupabaseClient, input: { practiceId: string; conversationId: string; body: string; userId: string }) {
+  const { data } = must(await db.rpc("queue_marketing_message", {
+    p_practice_id: input.practiceId, p_conversation_id: input.conversationId, p_body: input.body, p_sent_by: input.userId,
+  }));
+  return { messageId: data.message_id as string, jobId: data.job_id as string };
+}
+
 /** Which channel a queued outbound message belongs to (decides how it is delivered). */
 export async function messageChannel(db: SupabaseClient, messageId: string): Promise<"whatsapp" | "email" | null> {
   const { data } = must(await db.from("messages").select("conversations(channel)").eq("id", messageId).maybeSingle()

@@ -2,7 +2,7 @@ import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError, notFound } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { queueStaffMessage } from "@/lib/database/messaging";
+import { queueMarketingMessage, queueStaffMessage } from "@/lib/database/messaging";
 import { runPendingJobs } from "@/lib/jobs/run";
 import { isWithinServiceWindow } from "@/lib/whatsapp/window";
 import { isMockMessageId } from "@/lib/whatsapp/client";
@@ -22,7 +22,8 @@ export const dynamic = "force-dynamic";
  *   both       patient opted out / withdrew service messages
  *   WhatsApp   outside the 24-hour window
  *   email      no verified sending address, or no valid address on file for the patient
- *   template   marketing templates cannot be sent until the Phase 5 consent checks exist
+ *   marketing  a marketing template needs a recorded marketing consent for the channel (can_contact); the
+ *              send is queued by queue_marketing_message, which checks again inside the same transaction
  * The assistant never sends email itself; this route is how a person sends (or approves) it.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/conversations/[id]/reply">) {
@@ -45,11 +46,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/conversations/[
       throw new ApiError(409, "opted_out", "This patient has opted out of messages.");
     }
 
+    let marketing = false;
     if (templateId) {
       const { data: tpl, error: tplError } = await supabase.from("message_templates").select("category, channel, is_active").eq("practice_id", practiceId).eq("id", templateId).maybeSingle();
       if (tplError) throw tplError;
       if (!tpl || !tpl.is_active) throw new ApiError(422, "validation_error", "That template is not available");
-      if (tpl.category === "marketing") throw new ApiError(422, "marketing_blocked", "Marketing messages cannot be sent yet: they need the consent and suppression checks that arrive with automations.");
+      marketing = tpl.category === "marketing";
       if (tpl.channel !== "any" && tpl.channel !== channel) throw new ApiError(422, "validation_error", `That template is for ${tpl.channel}, not ${channel}`);
     }
 
@@ -73,8 +75,21 @@ export async function POST(req: Request, ctx: RouteContext<"/api/conversations/[
       if (!contacts?.length) throw new ApiError(409, "no_valid_email", "There is no valid email address on file for this patient.");
     }
 
+    if (marketing) {
+      const { data: check, error: checkError } = await supabase.rpc("can_contact", { p_patient_id: conv.patient_id as string, p_channel: channel, p_purpose: "marketing" });
+      if (checkError) throw checkError;
+      const verdict = (check ?? {}) as { allowed?: boolean; reason?: string | null };
+      if (!verdict.allowed) {
+        if (verdict.reason === "opted_out" || verdict.reason === "consent_withdrawn") throw new ApiError(409, "opted_out", "This patient has withdrawn consent to marketing messages.");
+        throw new ApiError(422, "marketing_blocked", verdict.reason === "no_contact"
+          ? "There is no usable contact detail for this patient on this channel."
+          : `This patient has not agreed to marketing messages by ${channel}. Record their consent on their profile first (imported contact details are not consent).`);
+      }
+    }
+
     const db = createSupabaseAdminClient();
-    const { messageId, jobId } = await queueStaffMessage(db, { practiceId, conversationId: conv.id, body, userId: user.id });
+    const queue = marketing ? queueMarketingMessage : queueStaffMessage;
+    const { messageId, jobId } = await queue(db, { practiceId, conversationId: conv.id, body, userId: user.id });
     // Try to deliver right now so the caller sees the real outcome; a retryable failure stays queued.
     await runPendingJobs({ jobId, limit: 1 });
     if (suggestionId) await supabase.rpc("resolve_message_suggestion", { p_id: suggestionId, p_status: "used" });   // best effort
