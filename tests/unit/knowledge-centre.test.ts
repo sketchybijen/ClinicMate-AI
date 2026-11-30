@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { testChatSchema } from "@/lib/validation/knowledge";
 import { runTestTurn, sanitizeCollected } from "@/lib/knowledge/test-turn";
 import { usedSources } from "@/lib/ai/sources";
 import { MockAiProvider } from "@/lib/ai/providers/mock";

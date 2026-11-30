@@ -23,11 +23,13 @@ Everything downstream of the model (validation, safety rules, handovers, appoint
 | `src/lib/ai/types.ts` | The JSON contract (zod) and shared types, including the handoff reasons |
 | `src/lib/ai/safety.ts` | Deterministic urgent/clinical/sensitive handover rules, fixed handover wording, reply validation |
 | `src/lib/ai/receptionist.ts` | Orchestration: decides what a turn means and what happens |
-| `src/lib/ai/knowledge.ts` | Renders one practice's information for the prompt |
+| `src/lib/ai/knowledge.ts` | Renders one practice's information for the prompt (clinical wording is labelled `CLINICAL WORDING: repeat exactly, add nothing`) |
+| `src/lib/ai/knowledge-build.ts` | Turns Knowledge Centre v2 rows into the `Knowledge` the model is given (shared by production and the test loader), plus the preview resolution |
+| `src/lib/knowledge/resolve.ts` | TypeScript twin of the SQL functions that decide what the assistant may use; also explains "not used because..." in the Knowledge Centre |
 | `src/lib/ai/dates.ts` | Practice-timezone date and time handling |
 | `src/lib/ai/sample-data.ts` | **Synthetic** dental sample practice information for the mock-mode simulator |
 | `src/lib/ai/providers/mock.ts`, `openai.ts` | The two engines. `provider-factory.ts` picks one from `AI_MODE` |
-| `src/lib/database/ai.ts` | Loads one practice's knowledge (name from the practice; address, contact details and hours from its primary location) and the recent conversation |
+| `src/lib/database/ai.ts` | Loads one practice's knowledge (name from the practice; address, contact details and hours from its primary location; everything else through `ai_knowledge_items()` / `ai_services()`) and the recent conversation |
 | `supabase/migrations/..._ai_decisions.sql` and later | `apply_ai_decision`: applies a turn atomically |
 
 Every saved AI message stores `ai_meta` (prompt version, provider, model, intent, action, whether the model was called, validation result), so any reply can be traced.
@@ -80,6 +82,23 @@ The model must return exactly this JSON (strict structured output), validated se
 - Saved as `PENDING`. Only staff can change the status. The assistant never says an appointment is booked or confirmed, and never says a time is free: it cannot see the diary.
 - The confirmation text is written by the application, never the model: "I've passed your appointment request to the practice. The team will contact you to confirm the date and time." followed by a one-line summary with the full date ("Friday 12 June 2026") so a misread date is easy to spot.
 - "next Friday" style dates are resolved in the practice's time zone. A bare weekday name means the next such day.
+
+## What the assistant may use (Knowledge Centre v2)
+
+The assistant never reads the knowledge tables directly. It uses what the database function `ai_knowledge_items()` / `ai_services()` returns for the practice and its **primary location** (until conversations carry a location). An item is used only when **all** of these hold:
+
+| Rule | Detail |
+|---|---|
+| Published | drafts, edits waiting to be published and archived items are never used |
+| AI-visible | "staff only" items are hidden from the assistant |
+| In date | inside its effective-from / expires-on window (both inclusive) |
+| Reviewed (quote-only categories) | aftercare, preparation instructions and treatment descriptions are used **only after a clinician has reviewed the published wording** (`knowledge.clinical_review`: dentists and organisation owners). Editing the wording and publishing again clears the review |
+| In scope | organisation-shared and practice items apply everywhere; a location item only at its location |
+| Not overridden | a narrower item replaces a broader one that shares its slot and category (policies such as the cancellation policy), or one it explicitly overrides |
+
+Quote-only wording is given to the model under a `CLINICAL WORDING: repeat exactly, add nothing` heading. The prompt forbids extending, summarising or applying it, application code treats its published text as the only thing that may be quoted, and `validateReply` still rejects any advice the model adds (for example "you should also avoid hot drinks"). A question that needs more than the wording says is handed over as `clinical_concern`.
+
+"Test your AI" can include unpublished drafts (`preview`): it applies the same rules in TypeScript, still excludes unreviewed clinical wording, and lists the items it is **not** using and why. `tests/integration/knowledge-v2-assistant.test.ts` checks that the TypeScript and SQL rules select exactly the same items.
 
 ## The prompt's rules (v3)
 

@@ -40,22 +40,24 @@ function usability(i: ResolvableItem, today: string, locationId: string | null):
   if (i.effectiveFrom && i.effectiveFrom > today) return { using: false, reason: "not_yet_effective" };
   if (i.expiresOn && i.expiresOn < today) return { using: false, reason: "expired" };
   if (i.aiHandling === "quote_only" && !i.clinicallyReviewedOn) return { using: false, reason: "awaiting_clinical_review" };
-  if (i.locationId && locationId && i.locationId !== locationId) return { using: false, reason: "other_location" };
+  if (i.locationId && i.locationId !== locationId) return { using: false, reason: "other_location" };
   return { using: true };
 }
 
 /**
- * Is `item` used by the assistant at `locationId` (default: the item's own location, or none)?
+ * Is `item` used by the assistant at `ctx.locationId`?
+ *   a location id   the assistant is answering for that site
+ *   null            no location context: location items do not apply (what the SQL functions do)
+ *   undefined       judge each item at its OWN location (what the Knowledge Centre shows next to an item)
  * `all` must contain every item that could override it (the practice's items plus organisation-shared ones).
  */
 export function assistantUse(item: ResolvableItem, ctx: { today: string; locationId?: string | null; all: ResolvableItem[] }): AssistantUse {
-  const at = item.locationId ?? ctx.locationId ?? null;
+  const at = ctx.locationId === undefined ? item.locationId : ctx.locationId;
   const own = usability(item, ctx.today, at);
   if (!own.using) return own;
   const overridden = ctx.all.some((o) => {
     if (o.id === item.id) return false;
     if (!usability(o, ctx.today, at).using) return false;
-    if (o.locationId && at && o.locationId !== at) return false;
     if (o.practiceId && item.practiceId && o.practiceId !== item.practiceId) return false;
     if (o.overridesItemId === item.id) return true;
     return Boolean(o.slot && o.slot === item.slot && o.category === item.category && scopeRank(o) > scopeRank(item));

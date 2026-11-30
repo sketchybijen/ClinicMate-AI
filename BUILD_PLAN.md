@@ -146,5 +146,18 @@ Also fixed: duplicate single-column foreign keys from Phase 1 would have made Po
 - Audit log has no retention policy or review routine yet (before pilot).
 - Clinical-lead review of the assistant's urgent/clinical wording still outstanding (Phase 1 item).
 
-### Next: Phase 3 — Knowledge Centre v2
-Categories, items with versions, effective/expiry dates, group-shared and location-specific content, AI visibility controls, services/treatments/pricing, publishing workflow, retrieval and test interface.
+### Phase 3 — Knowledge Centre v2: complete (2026-12-02), with the gaps below
+
+Checks: `tsc` clean, `eslint` clean, **1,108 tests passing in 42 files**, `next build` succeeds, 15 migrations apply on PGlite. Mutation-checked: clinical-review gating and the status guard.
+
+Delivered: one scoped, versioned `knowledge_items` store (organisation-shared, practice, location overrides; explicit or slot-based overrides); 12 categories; draft / published / archived; effective and expiry dates; AI-visibility switch; created-by / updated-by; version snapshot on every publish with restore-as-draft; publish and discard for a practice and for organisation-shared content (owners); services and locations drafted and published the same way (every location, not just the primary); FAQs, entries and policies migrated; **clinical wording (aftercare, preparation, treatments) is quote-only and used only after a clinician review** (`knowledge.clinical_review`: dentists and organisation owners; editing withdraws the review); the assistant reads only `ai_knowledge_items` / `ai_services`; TypeScript twin (`resolve.ts`) agrees with SQL (tested); Knowledge Centre screens (per category, scope, history, assistant-use explanations) and "Test your AI" with location, used and not-used lists; ~25 API routes.
+
+**Known incomplete / deferred:**
+- Screens never run in a browser; supabase-js calls to the new functions (including the `.or(...)` filter in preview mode) and PostgREST embeds are unverified outside PGlite.
+- The assistant answers for the practice's primary location until conversations carry a location (Phase 4).
+- No bulk import of knowledge; no side-by-side version diff (history shows versions and restores as draft).
+- Clinical review applies after publish (the wording is live to staff but unused by the assistant until reviewed).
+- Urgent/clinical wording still needs clinician sign-off; the prompt rule for quote-only wording is a draft.
+
+### Next: Phase 4 — Unified inbox, WhatsApp provider hardening, email, assignment
+Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

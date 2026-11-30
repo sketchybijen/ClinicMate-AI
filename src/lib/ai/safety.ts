@@ -147,7 +147,7 @@ const AVAILABILITY_CLAIM = /\b(?:we have (?:a |an |some )?(?:slot|slots|opening|
 
 // Clinical advice, diagnosis, treatment recommendations and reassurance. The assistant is administrative only.
 const MEDICAL_ADVICE = new RegExp([
-  String.raw`\byou should (?:see|visit|consult|take|use|apply|stop|rinse|avoid|try)\b`,
+  String.raw`\byou should(?: also| then| now| probably| really)? (?:see|visit|consult|take|use|apply|stop|rinse|avoid|try|brush|floss|eat|drink|rest|keep|gargle|chew|massage)\b`,
   String.raw`\bi(?:'d| would)? (?:recommend|advise|suggest)\b`,
   String.raw`\bdiagnos\w+`,
   String.raw`\bsafe for (?:you|your)\b|\bsuitable for (?:your|you)\b|\bwon'?t (?:harm|damage|hurt)\b|\b(?:is|are) (?:safe|suitable) (?:if|for|during|when)\b`,
@@ -158,7 +158,7 @@ const MEDICAL_ADVICE = new RegExp([
   String.raw`\bit sounds like\b|\bsounds like (?:an? )?(?:infection|abscess|cavity|decay|gum disease|nerve)\b`,
   String.raw`\bnothing to worry about\b|\bnot (?:serious|a concern|dangerous)\b|\b(?:it|that|this)(?:'s| is) (?:perfectly |completely |totally )?normal\b|\b(?:are|is) (?:perfectly |completely )?normal\b`,
   String.raw`\byou (?:need|require|will need) (?:a |an )?(?:root canal|crown|filling|extraction|implant|x-?ray|antibiotics?)\b`,
-  String.raw`\bavoid (?:eating|chewing|drinking|brushing)\b`,
+  String.raw`\bavoid (?:eating|chewing|drinking|brushing|hot|cold|spicy|hard|sticky|sugary|smoking|alcohol|food|drinks?)\b`,
 ].join("|"), "i");
 
 const PRICE_TOKEN = /(?:£|\$|€)\s?(\d+(?:[.,]\d{1,2})?)/g;
