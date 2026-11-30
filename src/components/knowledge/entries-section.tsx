@@ -12,7 +12,7 @@ import { api, errorText, type EntryView } from "./api";
 import { Field, FormErrors, SectionNote, StatusBadges, selectClass, textareaClass } from "./ui";
 
 const KINDS = [
-  { value: "info", label: "Information", hint: "Anything else customers may ask about, for example aftercare or what to bring." },
+  { value: "info", label: "Information", hint: "Anything else patients may ask about, for example aftercare or what to bring." },
   { value: "promotion", label: "Promotion", hint: "An offer. Set an end date and it stops being mentioned automatically." },
   { value: "instruction", label: "Special instruction", hint: "A standing instruction, such as how you want walk-in requests handled." },
 ] as const;
@@ -43,9 +43,9 @@ function EntryForm({ initial, onDone, onCancel }: { initial?: EntryView; onDone:
         </select>
       </Field>
       <Field label="Title" htmlFor="ent-title"><Input id="ent-title" name="title" defaultValue={initial?.title} required maxLength={150} /></Field>
-      <Field label="Details" htmlFor="ent-body" hint="The AI repeats this word for word, so write it as you want customers to read it."><textarea id="ent-body" name="body" className={textareaClass} defaultValue={initial?.body} required maxLength={2000} /></Field>
+      <Field label="Details" htmlFor="ent-body" hint="The AI repeats this word for word, so write it as you want patients to read it."><textarea id="ent-body" name="body" className={textareaClass} defaultValue={initial?.body} required maxLength={2000} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Other words customers might use" htmlFor="ent-kw" hint="Optional, separated by commas."><Input id="ent-kw" name="keywords" defaultValue={initial?.keywords ?? ""} maxLength={300} /></Field>
+        <Field label="Other words patients might use" htmlFor="ent-kw" hint="Optional, separated by commas."><Input id="ent-kw" name="keywords" defaultValue={initial?.keywords ?? ""} maxLength={300} /></Field>
         <Field label="Stop using on (optional)" htmlFor="ent-exp"><Input id="ent-exp" name="expiresOn" type="date" defaultValue={initial?.expires_on ?? ""} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><Switch checked={active} onCheckedChange={setActive} /> Use this information</label>
@@ -63,7 +63,7 @@ export function EntriesSection({ entries, canEdit, refresh }: { entries: EntryVi
   const today = new Date().toISOString().slice(0, 10);
 
   async function remove(e: EntryView) {
-    if (!window.confirm(`Delete "${e.title}"? Customers will stop hearing about it straight away.`)) return;
+    if (!window.confirm(`Delete "${e.title}"? Patients will stop hearing about it straight away.`)) return;
     const r = await api("DELETE", `/api/knowledge/entries/${e.id}`);
     if (r.ok) { toast.success("Deleted"); refresh(); } else toast.error(errorText(r));
   }

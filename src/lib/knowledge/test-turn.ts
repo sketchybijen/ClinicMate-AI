@@ -9,17 +9,17 @@ import type { AiProvider, ChatMessage, CollectedFields } from "@/lib/ai/types";
 /**
  * One turn of "Test Your AI Receptionist".
  *
- * It runs the SAME decision code as a real customer conversation (retrieval, model, validation,
- * safety and handover rules) but writes NOTHING: no customer, conversation, message, handover or
+ * It runs the SAME decision code as a real patient conversation (retrieval, model, validation,
+ * safety and handover rules) but writes NOTHING: no patient record, conversation, message, handover or
  * appointment request is created, and nothing is sent. The conversation lives in the browser.
- * By default it uses only PUBLISHED knowledge, exactly what customers get; `preview` also applies
+ * By default it uses only PUBLISHED knowledge, exactly what patients get; `preview` also applies
  * unpublished drafts so a change can be tried before it is published.
  */
 export interface TestTurnInput {
   store: ReceptionistStore;
   provider: AiProvider;
-  salonId: string;
-  messages: ChatMessage[];          // the test conversation so far; the last one is the new customer message
+  practiceId: string;
+  messages: ChatMessage[];          // the test conversation so far; the last one is the new patient message
   collected?: CollectedFields;
   preview?: boolean;
   now?: Date;
@@ -34,12 +34,12 @@ export function sanitizeCollected(raw: Record<string, unknown> | undefined): Col
 }
 
 export async function runTestTurn(input: TestTurnInput) {
-  const { store, provider, salonId, messages } = input;
+  const { store, provider, practiceId, messages } = input;
   const message = messages[messages.length - 1].content;
   const collected = sanitizeCollected(input.collected as Record<string, unknown> | undefined);
 
   const terms = retrievalTerms(messages, message);
-  const knowledge = await store.loadKnowledge(salonId, terms, { preview: input.preview === true });
+  const knowledge = await store.loadKnowledge(practiceId, terms, { preview: input.preview === true });
   const decision = await decide({ message, knowledge, collected, history: messages, now: input.now ?? new Date() }, provider);
 
   const handoff = decision.effects.handoff;
@@ -49,7 +49,7 @@ export async function runTestTurn(input: TestTurnInput) {
   return {
     reply: decision.reply,
     intent: decision.intent,
-    /** Which of the salon's records the reply appears to have used. */
+    /** Which of the practice's records the reply appears to have used. */
     usedKnowledge: sources,
     knowledgeUsed: sources.length > 0,
     /** What a real conversation would do. Nothing is actually created here. */

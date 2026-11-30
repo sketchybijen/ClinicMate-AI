@@ -1,6 +1,6 @@
 import "server-only";
 import type { ZodType } from "zod";
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { notFound } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { toColumns, withDraft, isPending, type Kind } from "@/lib/knowledge/columns";
@@ -10,10 +10,10 @@ import { uuidSchema } from "@/lib/validation/whatsapp";
  * Shared CRUD for the three kinds of knowledge rows (services, FAQs, custom information).
  *
  * All writes run under the signed-in user's session, so Row Level Security limits them to their own
- * salon and to owners/admins. Users cannot update live columns at all (column grants); they can
+ * practice and to owners/admins. Users cannot update live columns at all (column grants); they can
  *   - INSERT a new row (a trigger forces it to start as an unpublished draft), and
  *   - write the `draft` column of an existing row.
- * Nothing reaches customers until publish_knowledge() promotes it.
+ * Nothing reaches patients until publish_knowledge() promotes it.
  */
 const SELECT: Record<Kind, string> = {
   services: "id, name, category, description, price_cents, price_is_from, duration_minutes, additional_info, keywords, is_active, sort_order, status, draft, published_at, created_at, updated_at",
@@ -31,13 +31,13 @@ export function toView(row: Row) {
 }
 
 export function knowledgeCollection(kind: Kind, schemas: { create: ZodType<Record<string, unknown>>; patch: ZodType<Record<string, unknown>> }) {
-  const writers = { roles: ["owner", "admin"] as ("owner" | "admin")[] };
+  const writers = { permission: "knowledge.edit" } as const;
 
   return {
     async list() {
       try {
-        const { supabase, salonId } = await requireSalonContext();
-        const { data, error } = await supabase.from(kind).select(SELECT[kind]).eq("salon_id", salonId).order("sort_order").order("created_at");
+        const { supabase, practiceId } = await requirePracticeContext({ permission: "knowledge.view" });
+        const { data, error } = await supabase.from(kind).select(SELECT[kind]).eq("practice_id", practiceId).order("sort_order").order("created_at");
         if (error) throw error;
         return ok(((data ?? []) as unknown as Row[]).map(toView));
       } catch (err) { return toErrorResponse(err); }
@@ -45,9 +45,9 @@ export function knowledgeCollection(kind: Kind, schemas: { create: ZodType<Recor
 
     async create(req: Request) {
       try {
-        const { supabase, salonId } = await requireSalonContext(writers);
+        const { supabase, practiceId } = await requirePracticeContext(writers);
         const input = schemas.create.parse(await readJson(req));
-        const { data, error } = await supabase.from(kind).insert({ salon_id: salonId, ...toColumns(kind, input) }).select(SELECT[kind]).single();
+        const { data, error } = await supabase.from(kind).insert({ practice_id: practiceId, ...toColumns(kind, input) }).select(SELECT[kind]).single();
         if (error) throw error;
         return ok(toView(data as unknown as Row), 201);
       } catch (err) { return toErrorResponse(err); }
@@ -55,18 +55,18 @@ export function knowledgeCollection(kind: Kind, schemas: { create: ZodType<Recor
 
     async update(req: Request, rawId: string) {
       try {
-        const { supabase, salonId } = await requireSalonContext(writers);
+        const { supabase, practiceId } = await requirePracticeContext(writers);
         const id = uuidSchema.safeParse(rawId);
         if (!id.success) throw notFound("Not found");
         const changes = toColumns(kind, schemas.patch.parse(await readJson(req)));
 
-        const { data: existing, error: readError } = await supabase.from(kind).select("id, draft").eq("id", id.data).eq("salon_id", salonId).maybeSingle();
+        const { data: existing, error: readError } = await supabase.from(kind).select("id, draft").eq("id", id.data).eq("practice_id", practiceId).maybeSingle();
         if (readError) throw readError;
         if (!existing) throw notFound("Not found");
 
         // Edits accumulate in the draft; the live (published) columns are untouched until publish.
         const draft = { ...((existing.draft as Record<string, unknown> | null) ?? {}), ...changes };
-        const { data, error } = await supabase.from(kind).update({ draft }).eq("id", id.data).eq("salon_id", salonId).select(SELECT[kind]).single();
+        const { data, error } = await supabase.from(kind).update({ draft }).eq("id", id.data).eq("practice_id", practiceId).select(SELECT[kind]).single();
         if (error) throw error;
         return ok(toView(data as unknown as Row));
       } catch (err) { return toErrorResponse(err); }
@@ -74,11 +74,11 @@ export function knowledgeCollection(kind: Kind, schemas: { create: ZodType<Recor
 
     async remove(rawId: string) {
       try {
-        const { supabase, salonId } = await requireSalonContext(writers);
+        const { supabase, practiceId } = await requirePracticeContext(writers);
         const id = uuidSchema.safeParse(rawId);
         if (!id.success) throw notFound("Not found");
-        // Deleting takes effect immediately: removing wrong information from customers should never wait for a publish.
-        const { data, error } = await supabase.from(kind).delete().eq("id", id.data).eq("salon_id", salonId).select("id");
+        // Deleting takes effect immediately: removing wrong information from patients should never wait for a publish.
+        const { data, error } = await supabase.from(kind).delete().eq("id", id.data).eq("practice_id", practiceId).select("id");
         if (error) throw error;
         if (!data?.length) throw notFound("Not found");
         return ok({ deleted: true });

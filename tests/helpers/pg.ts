@@ -36,18 +36,37 @@ const SUPABASE_STUB = `
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 `;
 
-export async function createTestDb(): Promise<PGlite> {
+/** Migration files in order. */
+const migrationFiles = () => fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
+
+/** Mirror Supabase's post-migration state: service_role has full access. */
+const SERVICE_GRANTS = `grant all on all tables in schema public to service_role;
+                 grant all on all sequences in schema public to service_role;
+                 grant execute on all functions in schema public to service_role;`;
+
+/**
+ * Create a database with the Supabase stubs and the real migrations applied. Pass `through` (a
+ * migration file name prefix such as "20261127000009") to stop early, e.g. to test a data migration
+ * against the previous schema; then call applyMigrationsAfter() to continue.
+ */
+export async function createTestDb(through?: string): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
-  for (const file of files) {
+  for (const file of migrationFiles()) {
+    if (through && file.slice(0, through.length) > through) break;
     await db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"));
   }
-  // Mirror Supabase's post-migration state: service_role has full access.
-  await db.exec(`grant all on all tables in schema public to service_role;
-                 grant all on all sequences in schema public to service_role;
-                 grant execute on all functions in schema public to service_role;`);
+  await db.exec(SERVICE_GRANTS);
   return db;
+}
+
+/** Apply every migration strictly after the one starting with `after`. */
+export async function applyMigrationsAfter(db: PGlite, after: string) {
+  for (const file of migrationFiles()) {
+    if (file.slice(0, after.length) <= after) continue;
+    await db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"));
+  }
+  await db.exec(SERVICE_GRANTS);
 }
 
 export type Actor = { kind: "anon" } | { kind: "service" } | { kind: "user"; id: string };
@@ -71,15 +90,36 @@ export async function createUser(db: PGlite, email: string): Promise<string> {
   return id;
 }
 
-/** Create a salon owned by a fresh user through the real onboarding RPC. */
-export async function createSalonWithOwner(db: PGlite, name: string) {
-  const userId = await createUser(db, `${name.toLowerCase().replace(/\W+/g, "")}-${randomUUID().slice(0, 6)}@example.com`);
-  const salonId = await as(db, { kind: "user", id: userId }, async () => {
-    const r = await db.query<{ create_salon_with_owner: string }>(
-      "select public.create_salon_with_owner($1, 'nails', '1 High St', null, 'London', 'SW1A 1AA', null, '{}'::jsonb, 'Owner') as create_salon_with_owner",
+export interface TestPractice { userId: string; organisationId: string; practiceId: string; locationId: string }
+
+/**
+ * Create an organisation with one practice and its primary location, owned by a fresh user, through
+ * the real onboarding RPC. The owner is an organisation owner (access to every practice in the group).
+ */
+export async function createPracticeWithOwner(db: PGlite, name: string): Promise<TestPractice> {
+  const userId = await createUser(db, `${name.toLowerCase().replace(/W+/g, "")}-${randomUUID().slice(0, 6)}@example.com`);
+  const created = await as(db, { kind: "user", id: userId }, async () => {
+    const r = await db.query<{ r: { organisation_id: string; practice_id: string; location_id: string } }>(
+      "select public.create_organisation_with_practice($1, $1, '1 High St', null, 'London', 'SW1A 1AA', null, '{}'::jsonb, 'Owner') as r",
       [name],
     );
-    return r.rows[0].create_salon_with_owner;
+    return r.rows[0].r;
   });
-  return { userId, salonId };
+  return { userId, organisationId: created.organisation_id, practiceId: created.practice_id, locationId: created.location_id };
+}
+
+/** Add an existing user to a practice with a role (through the real RPC, as a user who may manage the team). */
+export async function addMember(db: PGlite, p: { practiceId: string; managerUserId: string }, email: string, role: string, locationIds: string[] | null = null) {
+  return as(db, { kind: "user", id: p.managerUserId }, async () => {
+    const r = await db.query<{ id: string }>("select public.add_practice_member($1, $2, $3, $4) as id", [p.practiceId, email, role, locationIds]);
+    return r.rows[0].id;
+  });
+}
+
+/** Create a user and attach them to a practice with a role. Returns the new user's id. */
+export async function createMember(db: PGlite, p: { practiceId: string; managerUserId: string }, role: string, locationIds: string[] | null = null) {
+  const email = `${role}-${randomUUID().slice(0, 6)}@example.com`;
+  const userId = await createUser(db, email);
+  await addMember(db, p, email, role, locationIds);
+  return userId;
 }

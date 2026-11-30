@@ -27,15 +27,15 @@ interface Analysis {
 interface Turn { role: "user" | "assistant"; content: string; analysis?: Analysis }
 
 const STARTERS = [
-  "How much are lash extensions?", "What about infills?", "What time do you open?", "Do you take walk-ins?", "Can I just turn up without booking?",
-  "Is there anywhere to park?", "Do you do microblading?", "Can I speak to a person?", "I'd like to make a complaint", "I'd like to book an appointment",
+  "How much is a check-up?", "What about the hygienist?", "What time do you open?", "Do you take walk-ins?", "Do you offer payment plans?",
+  "Is there anywhere to park?", "Do you offer emergency appointments?", "I have toothache", "Can I speak to a person?", "I'd like to book an appointment",
 ];
 
 const kindLabel: Record<string, string> = { service: "Service", faq: "FAQ", note: "Custom info", policy: "Policy", hours: "Hours", address: "Address" };
 
 /**
  * Test Your AI Receptionist. A private test conversation: nothing is saved, nothing is sent, and no
- * customer, conversation or appointment request is created. Shows what the AI used from your
+ * patient, conversation or appointment request is created. Shows what the AI used from your
  * knowledge and what it would do (hand over, ask the team to follow up, or create a request).
  */
 export function TestAiChat() {
@@ -65,7 +65,7 @@ export function TestAiChat() {
       <div role="status" className="flex gap-3 rounded-xl border border-warning-foreground/20 bg-warning p-4 text-sm text-warning-foreground">
         <FlaskConical className="mt-0.5 size-4 shrink-0" />
         <p>
-          <strong>This is a test conversation.</strong> Nothing is saved or sent, and no real customer, conversation or appointment request is created.
+          <strong>This is a test conversation.</strong> Nothing is saved or sent, and no real patient, conversation or appointment request is created.
           {last?.aiMode === "mock" && " The AI engine here is an offline stand-in for testing, not the real language model, so wording will differ from live conversations."}
         </p>
       </div>
@@ -73,12 +73,12 @@ export function TestAiChat() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="flex h-[640px] flex-col">
           <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b pb-3">
-            <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4" /> Pretend to be a customer</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4" /> Pretend to be a patient</CardTitle>
             <Button variant="outline" size="sm" onClick={() => { setTurns([]); setCollected({}); }} disabled={turns.length === 0}>Start over</Button>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col p-0">
             <div className="flex-1 space-y-4 overflow-y-auto bg-muted/30 p-4">
-              {turns.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Ask a question the way a customer would. You can carry on the conversation with follow-ups.</p>}
+              {turns.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Ask a question the way a patient would. You can carry on the conversation with follow-ups.</p>}
               {turns.map((t, i) => (
                 <div key={i} className={cn("flex", t.role === "user" ? "justify-end" : "justify-start")}>
                   <div className="max-w-[85%] space-y-2">
@@ -93,7 +93,7 @@ export function TestAiChat() {
               <div ref={bottom} />
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex gap-2 border-t p-3">
-              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type as the customer…" aria-label="Test message" disabled={busy} />
+              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type as the patient…" aria-label="Test message" disabled={busy} />
               <Button type="submit" disabled={busy || !text.trim()}>Send</Button>
             </form>
           </CardContent>
@@ -104,7 +104,7 @@ export function TestAiChat() {
             <CardHeader className="pb-2"><CardTitle className="text-sm">Which information to use</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
               <label className="flex items-start gap-2"><Switch checked={preview} onCheckedChange={setPreview} /> <span>Include my unpublished changes</span></label>
-              <p className="text-xs text-muted-foreground">{preview ? "Previewing: drafts are included so you can try a change before publishing. Customers do not see them." : "Published information only: exactly what real customers get."}</p>
+              <p className="text-xs text-muted-foreground">{preview ? "Previewing: drafts are included so you can try a change before publishing. Patients do not see them." : "Published information only: exactly what real patients get."}</p>
             </CardContent>
           </Card>
           <Card>
@@ -132,7 +132,7 @@ function AnalysisCard({ a }: { a: Analysis }) {
         <Sparkles className="size-3.5 text-muted-foreground" />
         {a.knowledgeUsed
           ? a.usedKnowledge.map((s) => <Badge key={`${s.kind}${s.label}`} className="bg-success text-success-foreground hover:bg-success">{kindLabel[s.kind] ?? s.kind}: {s.label}</Badge>)
-          : <Badge variant="secondary">No salon information used</Badge>}
+          : <Badge variant="secondary">No practice information used</Badge>}
       </div>
 
       {a.escalation.wouldEscalate ? (

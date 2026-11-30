@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { openingHoursSchema } from "./salon";
-import { ukPhoneSchema, ukPostcodeSchema } from "./salon";
+import { openingHoursSchema } from "./practice";
+import { ukPhoneSchema, ukPostcodeSchema } from "./practice";
 
 /** Text that may be left blank: "" becomes null. */
 const text = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters`).transform((v) => (v === "" ? null : v)).nullable();
@@ -18,7 +18,7 @@ export const serviceFields = z.object({
   priceIsFrom: z.boolean().optional(),
   durationMinutes: z.number().int().min(5, "Duration must be at least 5 minutes").max(600, "Duration must be 10 hours or less").nullable().optional(),
   additionalInfo: text(1000).optional(),
-  /** "Also known as": other words customers use. Helps the AI recognise the service. */
+  /** "Also known as": other words patients use. Helps the AI recognise the service. */
   keywords: text(300).optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(10_000).optional(),
@@ -53,7 +53,7 @@ export const entryPatchSchema = entryFields.partial().refine(...atLeastOne);
 
 // --------------------------------------------------------------------------- business information and policies
 export const businessFields = z.object({
-  name: z.string().trim().min(1, "Enter the salon name").max(120),
+  name: z.string().trim().min(1, "Enter the practice name").max(120),
   addressLine1: z.string().trim().min(1, "Enter the first line of the address").max(120),
   addressLine2: text(120),
   city: z.string().trim().min(1, "Enter the town or city").max(80),

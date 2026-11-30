@@ -1,4 +1,4 @@
-import { DAYS, type OpeningHours } from "@/lib/validation/salon";
+import { DAYS, type OpeningHours } from "@/lib/validation/practice";
 import type { Knowledge, ServiceInfo } from "./types";
 
 const SYMBOLS: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" };
@@ -40,11 +40,11 @@ export function knownPrices(k: Knowledge): Set<number> {
 /** Renders the knowledge block placed in the model's prompt. */
 export function renderKnowledge(k: Knowledge): string {
   const out: string[] = [];
-  out.push(`SALON: ${k.salon.name} (${k.salon.category.replace("_", " & ")})`);
-  out.push(`Address: ${formatAddressFromSalon(k) ?? "not provided"}`);
-  out.push(`Phone: ${k.salon.phone ?? "not provided"}`);
-  if (k.salon.website) out.push(`Website: ${k.salon.website}`);
-  out.push(`Opening hours: ${formatOpeningHours(k.salon.openingHours) ?? "not provided"}`);
+  out.push(`PRACTICE: ${k.practice.name}`);
+  out.push(`Address: ${formatAddressFromPractice(k) ?? "not provided"}`);
+  out.push(`Phone: ${k.practice.phone ?? "not provided"}`);
+  if (k.practice.website) out.push(`Website: ${k.practice.website}`);
+  out.push(`Opening hours: ${formatOpeningHours(k.practice.openingHours) ?? "not provided"}`);
   const st = k.settings;
   if (st.parkingDirections) out.push(`Parking and directions: ${st.parkingDirections}`);
   if (st.cancellationPolicy) out.push(`Cancellation policy: ${st.cancellationPolicy}`);
@@ -58,7 +58,7 @@ export function renderKnowledge(k: Knowledge): string {
   out.push("", "SERVICES (the only services offered):");
   if (k.services.length === 0) out.push("(none listed)");
   for (const s of k.services) {
-    const price = formatPrice(s, k.salon.currency) ?? "price not listed";
+    const price = formatPrice(s, k.practice.currency) ?? "price not listed";
     const dur = s.durationMinutes ? `, ${s.durationMinutes} min` : "";
     const cat = s.category ? ` [${s.category}]` : "";
     const aka = s.keywords ? ` (also called: ${s.keywords})` : "";
@@ -70,11 +70,11 @@ export function renderKnowledge(k: Knowledge): string {
   for (const f of k.faqs) out.push(`Q: ${f.question}\nA: ${f.answer}`);
 
   if (k.entries?.length) {
-    out.push("", "OTHER INFORMATION FROM THE SALON (notes, promotions, special instructions):");
+    out.push("", "OTHER INFORMATION FROM THE PRACTICE (notes, promotions, special instructions):");
     for (const e of k.entries) out.push(`- ${e.kind === "promotion" ? "[Promotion] " : e.kind === "instruction" ? "[Instruction] " : ""}${e.title}: ${e.body}`);
   }
   return out.join("\n");
 }
 
-// Address is stored in the salon record as a single display string by the loader.
-const formatAddressFromSalon = (k: Knowledge) => k.salon.address;
+// Address is stored in the practice record as a single display string by the loader.
+const formatAddressFromPractice = (k: Knowledge) => k.practice.address;

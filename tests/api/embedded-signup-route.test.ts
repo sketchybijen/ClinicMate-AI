@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 
 const upsert = vi.fn(async (..._a: unknown[]) => ({ error: null as null | { message: string } }));
-let existing: { salon_id: string } | null = null;
+let existing: { practice_id: string } | null = null;
 vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: () => ({
     from: () => {
@@ -13,8 +13,8 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
   }),
 }));
-const requireSalonContext = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ requireSalonContext: (...a: unknown[]) => requireSalonContext(...a) }));
+const requirePracticeContext = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ requirePracticeContext: (...a: unknown[]) => requirePracticeContext(...a) }));
 
 import { POST } from "@/app/api/onboarding/whatsapp/embedded/route";
 import { ApiError } from "@/lib/api/errors";
@@ -43,16 +43,16 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_META_CONFIG_ID", "999");
   vi.stubEnv("WHATSAPP_APP_SECRET", "app-secret-xyz");
   vi.stubEnv("WHATSAPP_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
-  requireSalonContext.mockReset();
-  requireSalonContext.mockResolvedValue({ salonId: "salon-1", role: "owner", user: { id: "u1" } });
+  requirePracticeContext.mockReset();
+  requirePracticeContext.mockResolvedValue({ practiceId: "practice-1", role: "organisation_owner", user: { id: "u1" } });
   fakeMeta();
 });
 
 describe("POST /api/onboarding/whatsapp/embedded", () => {
-  it("is limited to owners and admins", async () => {
-    requireSalonContext.mockRejectedValue(new ApiError(403, "forbidden", "no"));
+  it("requires the integrations.manage permission", async () => {
+    requirePracticeContext.mockRejectedValue(new ApiError(403, "forbidden", "no"));
     expect((await call(body)).status).toBe(403);
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "integrations.manage" });
   });
 
   it("answers 400 when one-click connect is not configured (mock mode or missing ids)", async () => {
@@ -76,14 +76,14 @@ describe("POST /api/onboarding/whatsapp/embedded", () => {
     expect(JSON.stringify(json)).not.toContain("BUSINESS_TOKEN_123");
 
     const saved = upsert.mock.calls[0][0] as Record<string, string>;
-    expect(saved).toMatchObject({ salon_id: "salon-1", phone_number_id: body.phoneNumberId, waba_id: body.wabaId, status: "connected", connected_via: "embedded_signup" });
+    expect(saved).toMatchObject({ practice_id: "practice-1", phone_number_id: body.phoneNumberId, waba_id: body.wabaId, status: "connected", connected_via: "embedded_signup" });
     expect(saved.access_token_encrypted).toMatch(/^v1:/);
     expect(saved.registration_pin_encrypted).toMatch(/^v1:/);
     expect(JSON.stringify(saved)).not.toContain("BUSINESS_TOKEN_123");
   });
 
-  it("refuses a number that already belongs to another salon, before calling Meta", async () => {
-    existing = { salon_id: "someone-else" };
+  it("refuses a number that already belongs to another practice, before calling Meta", async () => {
+    existing = { practice_id: "someone-else" };
     expect((await call(body)).status).toBe(409);
     expect(fetch).not.toHaveBeenCalled();
     expect(upsert).not.toHaveBeenCalled();

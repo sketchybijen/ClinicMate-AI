@@ -14,19 +14,19 @@ export interface RecentConversation {
   last_message_preview: string | null;
   unread_count: number;
   ai_paused: boolean;
-  customers: { name: string | null; wa_id: string } | null;
+  patients: { name: string | null; wa_id: string } | null;
 }
 
-/** Run under the caller's RLS: the user-scoped client only ever sees its own salon's rows. */
-export async function getDashboardSummary(supabase: SupabaseClient, salonId: string) {
+/** Run under the caller's RLS: the user-scoped client only ever sees its own practice's rows. */
+export async function getDashboardSummary(supabase: SupabaseClient, practiceId: string) {
   const [summary, settings, whatsapp, recent] = await Promise.all([
-    supabase.rpc("dashboard_summary", { p_salon_id: salonId }),
-    supabase.from("salon_settings").select("ai_enabled").eq("salon_id", salonId).maybeSingle(),
-    supabase.from("whatsapp_accounts").select("status, display_phone_number").eq("salon_id", salonId).maybeSingle(),
+    supabase.rpc("dashboard_summary", { p_practice_id: practiceId }),
+    supabase.from("practice_settings").select("ai_enabled").eq("practice_id", practiceId).maybeSingle(),
+    supabase.from("whatsapp_accounts").select("status, display_phone_number").eq("practice_id", practiceId).maybeSingle(),
     supabase
       .from("conversations")
-      .select("id, last_message_at, last_message_preview, unread_count, ai_paused, customers(name, wa_id)")
-      .eq("salon_id", salonId)
+      .select("id, last_message_at, last_message_preview, unread_count, ai_paused, patients(name, wa_id)")
+      .eq("practice_id", practiceId)
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .limit(5)
       .overrideTypes<RecentConversation[]>(),

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { normalizeUkPhone, normalizeUkPostcode } from "./uk";
 
-export const SALON_CATEGORIES = ["nails", "lashes_brows", "hair", "beauty", "other"] as const;
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM");
@@ -41,27 +40,43 @@ export const ukPhoneSchema = z
   })
   .nullable();
 
-export const onboardingSalonSchema = z.object({
-  name: z.string().trim().min(1, "Salon name is required").max(120),
-  category: z.enum(SALON_CATEGORIES),
+/**
+ * Onboarding creates the organisation (the group), its first practice and that practice's first
+ * (primary) location in one step. A single independent practice leaves organisationName blank and the
+ * organisation takes the practice's name; groups can add more practices and locations afterwards.
+ */
+export const onboardingPracticeSchema = z.object({
+  organisationName: optionalText(120),
+  practiceName: z.string().trim().min(1, "Practice name is required").max(120),
   addressLine1: z.string().trim().min(1, "Address line 1 is required").max(120),
   addressLine2: optionalText(120),
   city: z.string().trim().min(1, "Town or city is required").max(80),
   postcode: ukPostcodeSchema,
   phone: ukPhoneSchema.optional(),
   openingHours: openingHoursSchema.default({}),
-  ownerName: z.string().trim().min(1, "Owner name is required").max(120),
+  ownerName: z.string().trim().min(1, "Your name is required").max(120),
 });
-export type OnboardingSalonInput = z.infer<typeof onboardingSalonSchema>;
+export type OnboardingPracticeInput = z.infer<typeof onboardingPracticeSchema>;
+
+/** Data for adding a non-primary location to an existing practice. */
+export const locationSchema = z.object({
+  name: z.string().trim().min(1, "Location name is required").max(120),
+  addressLine1: z.string().trim().min(1, "Address line 1 is required").max(120),
+  addressLine2: optionalText(120),
+  city: z.string().trim().min(1, "Town or city is required").max(80),
+  postcode: ukPostcodeSchema,
+  phone: ukPhoneSchema.optional(),
+  openingHours: openingHoursSchema.default({}),
+});
+export type LocationInput = z.infer<typeof locationSchema>;
 
 /**
- * Salon fields that are NOT knowledge shown to customers and may be edited directly.
+ * Practice fields that are NOT knowledge shown to patients and may be edited directly.
  * Name, address, contact details, opening hours and parking are knowledge: edit them in the
  * Knowledge Centre (draft, then publish), see lib/validation/knowledge.ts.
  */
-export const salonUpdateSchema = z
+export const practiceUpdateSchema = z
   .object({
-    category: z.enum(SALON_CATEGORIES),
     timezone: z.string().min(1).max(60),
     currency: z.string().length(3).toUpperCase(),
   })
@@ -69,7 +84,7 @@ export const salonUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, "Provide at least one field to update");
 
 /**
- * Settings that are NOT knowledge shown to customers. Policies, booking instructions and the greeting
+ * Settings that are NOT knowledge shown to patients. Policies, booking instructions and the greeting
  * live in the Knowledge Centre (draft, then publish).
  */
 export const settingsUpdateSchema = z

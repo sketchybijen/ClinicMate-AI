@@ -1,0 +1,57 @@
+# Integrations
+
+**Status: only WhatsApp (Meta Cloud API, simulated and faked-Meta tested, never run against real Meta) and OpenAI/mock are implemented. No dental PMS integration exists. Nothing below is operational until it is implemented and tested.**
+
+## Integration hub design (Phase 7)
+
+An adapter-based foundation inside the monolith (`src/lib/integrations/`), so a PMS can be added without touching core modules.
+
+```
+interface PracticeSystemAdapter {
+  id: string                                  // "csv", "dentally", ...
+  capabilities: Set<Capability>               // declared, never assumed
+  // every operation is optional; callers must check capabilities first
+  listPatients?(since?: Date): AsyncIterable<ExternalPatient>
+  getPatient?(externalId: string): Promise<ExternalPatient | null>
+  listAppointments?(range): AsyncIterable<ExternalAppointment>
+  checkAvailability?(query): Promise<Slot[]>
+  createAppointment?(request): Promise<ExternalAppointment>
+  handleWebhook?(event): Promise<void>
+}
+```
+
+- **Capabilities** (`patients.read`, `patients.write`, `appointments.read`, `appointments.write`, `availability.read`, `documents.read`, `webhooks`) are declared per adapter. Calling an unsupported operation returns a typed `UnsupportedOperation` that the UI reports plainly ("this system does not support booking"); it never silently no-ops and the assistant never claims a booking or availability the adapter cannot verify.
+- **External record mappings** (`external_record_mappings`): `system`, `external_id`, local entity/id, `sync_status`, `last_synced_at`, `last_error`, `source_of_truth` (`clinicmate` | `external`). Contact data records its source and last sync time.
+- **No silent overwrite:** `upsert_patient_from_payload` fills blanks only and returns the fields that conflict; it is built and tested (Phase 2). Practice-scoped matching (`src/lib/patients/matching.ts`, `intake.ts`) links *certain* matches, queues *uncertain* ones in `patient_match_reviews` and creates the rest; imports and syncs will call `intakePatient(..., { mode: "batch" })`. Uncertain matches are never auto-merged. A different record number in the same PMS means a different person.
+- **Jobs:** `sync_jobs` run through the existing database-backed job queue. **Errors** are stored on the job and mapping, never in ordinary logs with patient content.
+- **Webhooks:** `webhook_events` already provides signature-checked, idempotent intake; each integration adds its own verifier.
+- **Configuration:** `integrations` table per practice/location with encrypted credentials (same AES-256-GCM helper as WhatsApp tokens), enabled flag and status. `integrations.manage` permission.
+- **Initial adapters:** CSV patient import (preview, validation, duplicate matching, row-level error report) and CSV export. Imported contacts get **no marketing consent**.
+
+## Source of truth
+
+ClinicMate owns communications, enquiries/leads, follow-up tasks, knowledge and automation config. A PMS owns clinical notes, authoritative imaging, clinical history and (initially) the diary. Where the PMS runs the diary, appointment requests are coordination only: the practice books in the PMS; ClinicMate records the external appointment reference.
+
+## PMS investigation (desk research, 2026-11-30; not verified with vendors)
+
+Findings are from public web pages only. **API access for any of these requires a vendor relationship that we do not have.** Confirm everything directly with the vendor before planning delivery.
+
+| System | What public sources indicate | Unknown / to ask |
+|---|---|---|
+| **Dentally** (cloud PMS) | Has an API ([docs](https://docs.api.dentally.com/)), but access is **restricted to approved partners**: apply via Dentally's partner process, then a review, then sandbox access ([Partner API FAQ](https://help.dentally.com/en/articles/15956843-dentally-partner-api-faq-s)). Community posts suggest practices can issue read-only tokens from Developer Settings ([thread](https://community.dentally.com/integrations-api-47/api-access-312)); user-submitted, not authoritative. Some users report slow partner responses. | Scope (patients, appointments, availability, booking), webhooks, fees, whether an AI-receptionist use case is approved, data-protection terms |
+| **Software of Excellence EXACT** (Henry Schein One, on-premises) | An API suite gives partners remote access to customer-hosted servers through a single entry point ([API docs](https://api.ex.softwareofexcellence.com/docs/), [partners](https://www.softwareofexcellence.com/en-gb/company/our-partners)); there is an integration-partner sign-up and Henry Schein One's [API Exchange](https://www.henryscheinone.com/dental-solutions/api-exchange/api-exchange-vendors/). Existing integrations include review and imaging tools. No public catalogue of API partners found. | Partner terms, what endpoints, per-practice installation/enablement, cost, UK availability |
+| **Carestream Dental (R4)** | No public general-purpose developer API found. Carestream runs an [ISV partner programme](https://www.dentalproductsreport.com/view/carestream-dental-creates-software-partner-program) (largely US-era/US-focused sources); some third-party tools integrate with R4 via an API key flow ([example](https://support.dental-referrals.org/article/131-integrating-r4-carestream-orthotrac)). | Whether R4 has an official API for third parties in the UK, partner programme terms, imaging integration boundaries |
+
+**Plan:** build CSV import/export first (works with any PMS that can export); apply for Dentally partner access and approach Software of Excellence and Carestream in parallel; design adapters so each can be added behind capabilities without schema changes. Do not build an integration against an unofficial or screen-scraped interface.
+
+## WhatsApp (Meta Cloud API)
+
+See WHATSAPP_SETUP.md. Implemented: webhook verification and signature check, atomic ingestion, delivery with retries and receipts, 24-hour window, opt-out, Embedded Signup (needs Meta Tech Provider approval), mock mode. **Not verified against real Meta.**
+
+## OpenAI
+
+`AI_MODE=live` calls the OpenAI API with structured outputs, validated with Zod and deterministic safety rules; `mock` is a deterministic offline engine. **The live path has never been called.** Supplier terms and data handling: DATA_PROTECTION.md.
+
+## Email (Phase 4)
+
+Resend or equivalent via the same channel abstraction as WhatsApp; not implemented.

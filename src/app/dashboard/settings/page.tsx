@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { FlaskConical, PhoneCall } from "lucide-react";
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
+import { can } from "@/lib/auth/permissions";
 import { publicEnv } from "@/lib/env";
 import { whatsappMode } from "@/lib/whatsapp/client";
 import { describeConnection } from "@/lib/whatsapp/status";
@@ -15,19 +16,19 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   let ctx;
-  try { ctx = await requireSalonContext(); } catch { redirect("/login"); }
+  try { ctx = await requirePracticeContext(); } catch { redirect("/login"); }
 
   // Column list excludes the encrypted token; browser sessions have no permission to read it.
   const { data: account, error } = await ctx.supabase
     .from("whatsapp_accounts")
     .select("phone_number_id, waba_id, display_phone_number, status, last_error")
-    .eq("salon_id", ctx.salonId)
+    .eq("practice_id", ctx.practiceId)
     .maybeSingle();
   if (error) throw error;
 
   const mode = whatsappMode();
   const view = describeConnection(account, mode);
-  const canEdit = ctx.role === "owner" || ctx.role === "admin";
+  const canEdit = can(ctx, "integrations.manage");
   const embedded = embeddedSignupConfig();
   const webhookUrl = `${publicEnv.appUrl}/api/webhooks/whatsapp`;
 
@@ -35,7 +36,7 @@ export default async function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Connect your salon&apos;s WhatsApp number.</p>
+        <p className="text-sm text-muted-foreground">Connect your practice&apos;s WhatsApp number.</p>
       </div>
 
       {mode === "mock" && (
@@ -77,7 +78,7 @@ export default async function SettingsPage() {
               <WhatsAppConnectionForm mode={mode} hasExisting={Boolean(account)} defaultPhoneNumberId={account?.phone_number_id ?? ""} defaultWabaId={account?.waba_id ?? ""} />
             )
           ) : (
-            <p className="text-sm text-muted-foreground">Only the salon owner or an admin can change the WhatsApp connection.</p>
+            <p className="text-sm text-muted-foreground">Only the practice owner or an admin can change the WhatsApp connection.</p>
           )}
         </CardContent>
       </Card>

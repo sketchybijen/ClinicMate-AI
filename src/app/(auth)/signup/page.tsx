@@ -40,7 +40,7 @@ export default function SignupPage() {
       <div className="space-y-2 text-center">
         <h1 className="text-xl font-semibold">Check your email</h1>
         <p className="text-sm text-muted-foreground">
-          We sent you a confirmation link. Open it to finish setting up your salon.
+          We sent you a confirmation link. Open it to finish setting up your practice.
         </p>
       </div>
     );
@@ -50,7 +50,7 @@ export default function SignupPage() {
     <form onSubmit={onSubmit} className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Create your account</h1>
-        <p className="text-sm text-muted-foreground">Set up your salon&apos;s WhatsApp receptionist.</p>
+        <p className="text-sm text-muted-foreground">Set up your practice&apos;s WhatsApp receptionist.</p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="name">Your name</Label>

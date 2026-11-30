@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { WhatsAppSendError, classifyGraphError, graphBase, graphFetch, verifyCredentials, whatsappMode } from "./client";
 
 /**
- * Server side of Meta's "Embedded Signup": the salon owner clicks a button, completes Meta's
+ * Server side of Meta's "Embedded Signup": the practice owner clicks a button, completes Meta's
  * pop-up, and the browser hands us a one-time code plus the ids of the number they picked.
  *
  * STATUS: written from Meta's documented flow and tested against a FAKED Meta only. It has

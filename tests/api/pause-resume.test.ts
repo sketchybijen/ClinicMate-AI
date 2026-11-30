@@ -15,8 +15,8 @@ function chain(table: string) {
   q.then = (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res);   // awaiting the chain directly
   return q;
 }
-const requireSalonContext = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ requireSalonContext: (...a: unknown[]) => requireSalonContext(...a) }));
+const requirePracticeContext = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ requirePracticeContext: (...a: unknown[]) => requirePracticeContext(...a) }));
 
 import { POST as pause } from "@/app/api/conversations/[id]/pause/route";
 import { POST as resume } from "@/app/api/conversations/[id]/resume/route";
@@ -27,27 +27,27 @@ const call = (h: (req: Request, ctx: never) => Promise<Response>, id: string) =>
 
 beforeEach(() => {
   calls.length = 0; results = {};
-  requireSalonContext.mockReset();
-  requireSalonContext.mockResolvedValue({ salonId: "salon-1", role: "staff", user: { id: "user-1" }, supabase: { from: chain } });
+  requirePracticeContext.mockReset();
+  requirePracticeContext.mockResolvedValue({ practiceId: "practice-1", role: "receptionist", user: { id: "user-1" }, supabase: { from: chain } });
 });
 
 describe("POST /api/conversations/[id]/pause", () => {
-  it("pauses the AI for a conversation in the caller's salon", async () => {
+  it("pauses the AI for a conversation in the caller's practice", async () => {
     results.conversations = { data: { id: ID }, error: null };
     const res = await call(pause, ID);
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({ conversationId: ID, aiPaused: true });
-    expect(calls[0]).toMatchObject({ table: "conversations", op: "update", values: { ai_paused: true, ai_paused_reason: "manual" }, filters: { id: ID, salon_id: "salon-1" } });
+    expect(calls[0]).toMatchObject({ table: "conversations", op: "update", values: { ai_paused: true, ai_paused_reason: "manual" }, filters: { id: ID, practice_id: "practice-1" } });
   });
 
-  it("returns 404 when the conversation is not in the caller's salon (RLS returns nothing) and for malformed ids", async () => {
+  it("returns 404 when the conversation is not in the caller's practice (RLS returns nothing) and for malformed ids", async () => {
     results.conversations = { data: null, error: null };
     expect((await call(pause, ID)).status).toBe(404);
     expect((await call(pause, "nope")).status).toBe(404);
   });
 
   it("requires a signed-in member", async () => {
-    requireSalonContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
+    requirePracticeContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
     expect((await call(pause, ID)).status).toBe(401);
   });
 });
@@ -59,7 +59,7 @@ describe("POST /api/conversations/[id]/resume", () => {
     const res = await call(resume, ID);
     expect((await res.json()).data).toEqual({ conversationId: ID, aiPaused: false, handoffsResolved: 1 });
     expect(calls[0]).toMatchObject({ table: "conversations", values: { ai_paused: false, ai_paused_reason: null } });
-    expect(calls[1]).toMatchObject({ table: "handoffs", op: "update", filters: { conversation_id: ID, salon_id: "salon-1", status: "open" } });
+    expect(calls[1]).toMatchObject({ table: "handoffs", op: "update", filters: { conversation_id: ID, practice_id: "practice-1", status: "open" } });
     expect(calls[1].values).toMatchObject({ status: "resolved", resolved_by: "user-1" });
   });
 

@@ -23,7 +23,7 @@ describe("date arithmetic", () => {
     expect(isAcceptableRequestDate("2027-06-06", TODAY)).toBe(true);
     expect(isAcceptableRequestDate("2027-09-01", TODAY)).toBe(false);
   });
-  it("uses the salon's timezone for 'today'", () => {
+  it("uses the practice's timezone for 'today'", () => {
     const lateUtc = new Date("2026-06-05T23:30:00Z");
     expect(todayInTimezone(lateUtc, "Europe/London")).toBe("2026-06-06"); // BST is UTC+1
     expect(todayInTimezone(lateUtc, "UTC")).toBe("2026-06-05");

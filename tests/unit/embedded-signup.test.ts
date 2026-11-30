@@ -12,7 +12,7 @@ function fakeMeta(overrides: Record<string, { status: number; body: unknown } | 
   calls = [];
   const defaults: Record<string, { status: number; body: unknown }> = {
     "oauth/access_token": { status: 200, body: { access_token: "BUSINESS_TOKEN_123" } },
-    "109876543210987?fields": { status: 200, body: { display_phone_number: "+44 7912 345678", verified_name: "Glow Nails" } },
+    "109876543210987?fields": { status: 200, body: { display_phone_number: "+44 7912 345678", verified_name: "Elm Street Dental" } },
     "subscribed_apps": { status: 200, body: { success: true } },
     "register": { status: 200, body: { success: true } },
   };
@@ -49,7 +49,7 @@ describe("completeEmbeddedSignup (against a faked Meta)", () => {
     expect(calls.map((c) => c.url.replace("https://graph.facebook.com/v21.0/", "").split("?")[0])).toEqual([
       "oauth/access_token", "109876543210987", "555000111222/subscribed_apps", "109876543210987/register",
     ]);
-    expect(r).toMatchObject({ accessToken: "BUSINESS_TOKEN_123", displayPhoneNumber: "+44 7912 345678", verifiedName: "Glow Nails", note: null });
+    expect(r).toMatchObject({ accessToken: "BUSINESS_TOKEN_123", displayPhoneNumber: "+44 7912 345678", verifiedName: "Elm Street Dental", note: null });
     expect(r.registrationPin).toMatch(/^\d{6}$/);
   });
 

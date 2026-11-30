@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CalendarClock, Inbox, MessageSquarePlus, Bot, PhoneCall } from "lucide-react";
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { getDashboardSummary } from "@/lib/database/dashboard";
 import { Badge } from "@/components/ui/badge";
 import { ConnectionBadge } from "@/components/settings/connection-badge";
@@ -33,8 +33,8 @@ function StatCard({ label, value, icon: Icon, tone }: {
 
 export default async function OverviewPage() {
   let ctx;
-  try { ctx = await requireSalonContext(); } catch { redirect("/login"); }
-  const { counts, aiEnabled, whatsapp, recentConversations } = await getDashboardSummary(ctx.supabase, ctx.salonId);
+  try { ctx = await requirePracticeContext(); } catch { redirect("/login"); }
+  const { counts, aiEnabled, whatsapp, recentConversations } = await getDashboardSummary(ctx.supabase, ctx.practiceId);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -79,14 +79,17 @@ export default async function OverviewPage() {
         <CardContent>
           {recentConversations.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              No conversations yet. They&apos;ll appear here as customers message your WhatsApp number.
+              No conversations yet. They&apos;ll appear here as patients message your WhatsApp number.
             </p>
           ) : (
             <ul className="divide-y">
               {recentConversations.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-4 py-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{c.customers?.name ?? `+${c.customers?.wa_id}`}</p>
+                    {/* The overview query does not carry the patient id, so link through patient search on their WhatsApp number. */}
+                    <Link href={`/dashboard/patients?q=${encodeURIComponent(c.patients?.wa_id ?? c.patients?.name ?? "")}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline">
+                      {c.patients?.name ?? `+${c.patients?.wa_id}`}
+                    </Link>
                     <p className="truncate text-sm text-muted-foreground">{c.last_message_preview}</p>
                   </div>
                   {c.unread_count > 0 && <Badge className="bg-warning text-warning-foreground hover:bg-warning">{c.unread_count} new</Badge>}

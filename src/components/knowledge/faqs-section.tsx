@@ -30,10 +30,10 @@ function FaqForm({ initial, onDone, onCancel }: { initial?: FaqView; onDone: () 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-xl border bg-muted/30 p-4">
       <Field label="Question" htmlFor="faq-q"><Input id="faq-q" name="question" defaultValue={initial?.question} required maxLength={300} placeholder="Do you take walk-ins?" /></Field>
-      <Field label="Answer" htmlFor="faq-a" hint="The AI repeats your answer word for word, so write it as you want customers to read it.">
+      <Field label="Answer" htmlFor="faq-a" hint="The AI repeats your answer word for word, so write it as you want patients to read it.">
         <textarea id="faq-a" name="answer" className={textareaClass} defaultValue={initial?.answer} required maxLength={2000} />
       </Field>
-      <Field label="Other ways customers ask this" htmlFor="faq-kw" hint="Optional, separated by commas, for example: drop in, turn up, without an appointment.">
+      <Field label="Other ways patients ask this" htmlFor="faq-kw" hint="Optional, separated by commas, for example: drop in, turn up, without an appointment, same day.">
         <Input id="faq-kw" name="keywords" defaultValue={initial?.keywords ?? ""} maxLength={300} />
       </Field>
       <label className="flex items-center gap-2 text-sm"><Switch checked={active} onCheckedChange={setActive} /> Use this answer</label>
@@ -50,7 +50,7 @@ export function FaqsSection({ faqs, canEdit, refresh }: { faqs: FaqView[]; canEd
   const [editing, setEditing] = useState<string | "new" | null>(null);
 
   async function remove(f: FaqView) {
-    if (!window.confirm("Delete this FAQ? Customers will stop getting this answer straight away.")) return;
+    if (!window.confirm("Delete this FAQ? Patients will stop getting this answer straight away.")) return;
     const r = await api("DELETE", `/api/faqs/${f.id}`);
     if (r.ok) { toast.success("Deleted"); refresh(); } else toast.error(errorText(r));
   }
@@ -59,7 +59,7 @@ export function FaqsSection({ faqs, canEdit, refresh }: { faqs: FaqView[]; canEd
     <Card id="faqs">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
-          <div><CardTitle>FAQs</CardTitle><CardDescription>Questions customers ask often, and the answers you want them to get.</CardDescription></div>
+          <div><CardTitle>FAQs</CardTitle><CardDescription>Questions patients ask often, and the answers you want them to get.</CardDescription></div>
           {canEdit && editing !== "new" && <Button size="sm" onClick={() => setEditing("new")}><Plus className="size-4" /> Add FAQ</Button>}
         </div>
       </CardHeader>

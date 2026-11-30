@@ -1,4 +1,5 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
+import { can } from "@/lib/auth/permissions";
 import { ok, toErrorResponse } from "@/lib/api/response";
 import { loadKnowledgeState } from "@/lib/knowledge/state";
 import { validateKnowledge } from "@/lib/knowledge/validate";
@@ -12,10 +13,11 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const { supabase, salonId, role } = await requireSalonContext();
-    const { effective, ...state } = await loadKnowledgeState(supabase, salonId);
+    const ctx = await requirePracticeContext({ permission: "knowledge.view" });
+    const { supabase, practiceId, role } = ctx;
+    const { effective, ...state } = await loadKnowledgeState(supabase, practiceId);
     const check = validateKnowledge(effective);
-    return ok({ ...state, role, canEdit: role === "owner" || role === "admin", validation: { errors: check.errors, warnings: check.warnings, canPublish: check.canPublish } });
+    return ok({ ...state, role, canEdit: can(ctx, "knowledge.edit"), canPublish: can(ctx, "knowledge.publish"), validation: { errors: check.errors, warnings: check.warnings, canPublish: check.canPublish } });
   } catch (err) {
     return toErrorResponse(err);
   }

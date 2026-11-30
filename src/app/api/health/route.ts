@@ -14,7 +14,7 @@ export async function GET() {
     try {
       // Anonymous client: RLS makes this return no rows, but a non-network error means the API is up.
       const client = createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, { auth: { persistSession: false } });
-      const { error } = await client.from("salons").select("id").limit(1);
+      const { error } = await client.from("practices").select("id").limit(1);
       // "permission denied" proves the database answered; anything else is a connectivity problem.
       database = !error || error.code === "42501" ? "ok" : "error";
     } catch {

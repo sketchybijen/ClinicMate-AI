@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { roleHasPermission, type Permission } from "@/lib/auth/permissions";
 import { ApiError } from "@/lib/api/errors";
 import { _resetRateLimits } from "@/lib/api/rate-limit";
 
@@ -24,9 +25,9 @@ function chain(table: string) {
   return q;
 }
 
-const session = { role: "owner", salonId: "salon-1", user: { id: "user-1" }, supabase: { from: chain, rpc: (...a: unknown[]) => rpc(...a) } };
-const requireSalonContext = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ requireSalonContext: (...a: unknown[]) => requireSalonContext(...a) }));
+const session = { role: "organisation_owner", practiceId: "practice-1", user: { id: "user-1" }, supabase: { from: chain, rpc: (...a: unknown[]) => rpc(...a) } };
+const requirePracticeContext = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ requirePracticeContext: (...a: unknown[]) => requirePracticeContext(...a) }));
 
 const loadKnowledgeState = vi.fn();
 vi.mock("@/lib/knowledge/state", () => ({ loadKnowledgeState: (...a: unknown[]) => loadKnowledgeState(...a) }));
@@ -56,11 +57,11 @@ beforeEach(() => {
   recs.length = 0; respond = () => ({ data: null, error: null });
   rpc.mockReset(); rpc.mockResolvedValue({ data: { services: 1 }, error: null });
   loadKnowledgeState.mockReset(); runTestTurn.mockClear(); _resetRateLimits();
-  requireSalonContext.mockReset(); requireSalonContext.mockResolvedValue(session);
+  requirePracticeContext.mockReset(); requirePracticeContext.mockResolvedValue(session);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-const row = (over: Record<string, unknown> = {}) => ({ id: ID, name: "Lash Lift", price_cents: 4500, status: "published", draft: null, ...over });
+const row = (over: Record<string, unknown> = {}) => ({ id: ID, name: "Routine Check-up", price_cents: 5500, status: "published", draft: null, ...over });
 
 describe("services, FAQs and custom information: tenancy and drafts", () => {
   it("lists rows with pending edits applied and flagged", async () => {
@@ -70,15 +71,15 @@ describe("services, FAQs and custom information: tenancy and drafts", () => {
     expect(data[0]).toMatchObject({ price_cents: 5200, hasPendingChanges: true, isNew: false });
     expect(data[0]).not.toHaveProperty("draft");
     expect(data[1]).toMatchObject({ isNew: true, hasPendingChanges: true });
-    expect(recs[0].filters).toEqual({ salon_id: "salon-1" });
+    expect(recs[0].filters).toEqual({ practice_id: "practice-1" });
   });
 
-  it("creates with the salon taken from the user's membership, never from the request body", async () => {
+  it("creates with the practice taken from the user's membership, never from the request body", async () => {
     respond = (r) => ({ data: row({ status: "draft", name: (r.values as Record<string, string>).name }), error: null });
-    const res = await createService(json({ name: "Lash Lift", priceCents: 4500, salon_id: "other-salon", status: "published", draft: { x: 1 } }));
+    const res = await createService(json({ name: "Routine Check-up", priceCents: 5500, practice_id: "other-practice", status: "published", draft: { x: 1 } }));
     expect(res.status).toBe(201);
     const insert = recs.find((r) => r.op === "insert")!;
-    expect(insert.values).toEqual({ salon_id: "salon-1", name: "Lash Lift", price_cents: 4500 });
+    expect(insert.values).toEqual({ practice_id: "practice-1", name: "Routine Check-up", price_cents: 5500 });
     expect((await res.json()).data).toMatchObject({ isNew: true });
   });
 
@@ -96,34 +97,36 @@ describe("services, FAQs and custom information: tenancy and drafts", () => {
     const update = recs.find((r) => r.op === "update")!;
     expect(Object.keys(update.values as object)).toEqual(["draft"]);                                 // only the draft column
     expect(update.values).toEqual({ draft: { name: "Earlier edit", price_cents: 5200 } });          // merged with the earlier pending edit
-    expect(update.filters).toEqual({ id: ID, salon_id: "salon-1" });
+    expect(update.filters).toEqual({ id: ID, practice_id: "practice-1" });
   });
 
-  it("returns 404 for a row outside the salon (RLS returns nothing) and for malformed ids", async () => {
+  it("returns 404 for a row outside the practice (RLS returns nothing) and for malformed ids", async () => {
     respond = () => ({ data: null, error: null });
     expect((await patchService(json({ priceCents: 1 }), ctx(ID))).status).toBe(404);
     expect((await patchService(json({ priceCents: 1 }), ctx("nope"))).status).toBe(404);
     expect((await deleteService(new Request("http://x", { method: "DELETE" }), ctx(ID))).status).toBe(404);
   });
 
-  it("delete is scoped to the salon and takes effect immediately", async () => {
+  it("delete is scoped to the practice and takes effect immediately", async () => {
     respond = () => ({ data: [{ id: ID }], error: null });
     const res = await deleteService(new Request("http://x", { method: "DELETE" }), ctx(ID));
     expect(res.status).toBe(200);
-    expect(recs[0]).toMatchObject({ op: "delete", filters: { id: ID, salon_id: "salon-1" } });
+    expect(recs[0]).toMatchObject({ op: "delete", filters: { id: ID, practice_id: "practice-1" } });
   });
 
-  it("staff can read but not write; signed-out users get 401", async () => {
-    requireSalonContext.mockImplementation(async (opts?: { roles?: string[] }) => {
-      if (opts?.roles && !opts.roles.includes("staff")) throw new ApiError(403, "forbidden", "Your role cannot perform this action");
-      return { ...session, role: "staff" };
+  it("a receptionist can read but not write; signed-out users get 401", async () => {
+    // Uses the real permission matrix: receptionists have knowledge.view but not knowledge.edit.
+    requirePracticeContext.mockImplementation(async (opts?: { permission?: Permission | Permission[] }) => {
+      const needed = opts?.permission === undefined ? [] : [opts.permission].flat();
+      if (needed.some((p) => !roleHasPermission("receptionist", p))) throw new ApiError(403, "forbidden", "Your role cannot perform this action");
+      return { ...session, role: "receptionist" };
     });
     respond = () => ({ data: [], error: null });
     expect((await listServices()).status).toBe(200);
     expect((await createService(json({ name: "x" }))).status).toBe(403);
     expect((await patchFaq(json({ answer: "x" }), ctx(ID))).status).toBe(403);
     expect((await deleteEntry(new Request("http://x", { method: "DELETE" }), ctx(ID))).status).toBe(403);
-    requireSalonContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
+    requirePracticeContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
     expect((await listServices()).status).toBe(401);
   });
 
@@ -131,7 +134,7 @@ describe("services, FAQs and custom information: tenancy and drafts", () => {
     respond = (r) => ({ data: { id: ID, status: "draft", draft: null, ...(r.values as object) }, error: null });
     const faq = await createFaq(json({ question: "Walk-ins?", answer: "Yes", keywords: "drop in" }));
     expect(faq.status).toBe(201);
-    expect(recs.find((r) => r.table === "faqs" && r.op === "insert")!.values).toEqual({ salon_id: "salon-1", question: "Walk-ins?", answer: "Yes", keywords: "drop in" });
+    expect(recs.find((r) => r.table === "faqs" && r.op === "insert")!.values).toEqual({ practice_id: "practice-1", question: "Walk-ins?", answer: "Yes", keywords: "drop in" });
     const entry = await createEntry(json({ kind: "promotion", title: "Offer", body: "10% off", expiresOn: "2026-08-31" }));
     expect(entry.status).toBe(201);
     expect(recs.find((r) => r.table === "knowledge_entries" && r.op === "insert")!.values).toMatchObject({ kind: "promotion", expires_on: "2026-08-31" });
@@ -144,15 +147,15 @@ describe("services, FAQs and custom information: tenancy and drafts", () => {
 describe("GET /api/knowledge", () => {
   it("returns everything, flags whether the user can edit, and includes publish checks", async () => {
     loadKnowledgeState.mockResolvedValue({
-      business: { name: "Glow" }, policies: {}, services: [], faqs: [], entries: [],
+      business: { name: "Elm Street Dental" }, policies: {}, services: [], faqs: [], entries: [],
       publish: { version: 2, publishedAt: "2026-06-01T00:00:00Z", lastUpdatedAt: null, pending: { total: 0 } },
       effective: { business: { name: "", address_line1: "1 High St", city: "Leeds", postcode: "LS1 4AB", phone: null, email: null, website: null, opening_hours: {} }, services: [], faqs: [], entries: [] },
     });
     const res = await getKnowledge();
     const d = (await res.json()).data;
     expect(d.canEdit).toBe(true);
-    expect(d.validation.canPublish).toBe(false);                      // salon name is empty
-    expect(d.validation.errors[0]).toMatchObject({ section: "business", label: "Salon name" });
+    expect(d.validation.canPublish).toBe(false);                      // practice name is empty
+    expect(d.validation.errors[0]).toMatchObject({ section: "business", label: "Practice name" });
     expect(d).not.toHaveProperty("effective");
   });
 });
@@ -164,9 +167,9 @@ describe("PATCH /api/knowledge/business", () => {
     const res = await patchBusiness(new Request("http://x", { method: "PATCH", body: JSON.stringify({ business: { postcode: "ls1 4ab", parkingDirections: "Mill Lane" }, policies: { depositPolicy: "£10" } }) }));
     expect(res.status).toBe(200);
     const update = recs.find((r) => r.op === "update")!;
-    expect(update.table).toBe("salon_settings");
+    expect(update.table).toBe("practice_settings");
     expect(update.values).toEqual({ draft: { business: { name: "Earlier", postcode: "LS1 4AB", parking_directions: "Mill Lane" }, policies: { refund_policy: "r", deposit_policy: "£10" } } });
-    expect(recs.some((r) => r.table === "salons")).toBe(false);       // the live salon row is untouched
+    expect(recs.some((r) => r.table === "practices")).toBe(false);       // the live practice row is untouched
   });
 
   it("rejects a postcode that does not exist, and bad input, without saving", async () => {
@@ -181,7 +184,7 @@ describe("PATCH /api/knowledge/business", () => {
 describe("POST /api/knowledge/publish and /discard", () => {
   const state = (pending: number, effective: object = {}) => ({
     publish: { pending: { total: pending } },
-    effective: { business: { name: "Glow", address_line1: "1 High St", city: "Leeds", postcode: "LS1 4AB", phone: null, email: null, website: null, opening_hours: { mon: { open: "09:00", close: "17:00" } } }, services: [], faqs: [], entries: [], ...effective },
+    effective: { business: { name: "Elm Street Dental", address_line1: "1 High St", city: "Leeds", postcode: "LS1 4AB", phone: null, email: null, website: null, opening_hours: { mon: { open: "09:00", close: "17:00" } } }, services: [], faqs: [], entries: [], ...effective },
   });
 
   it("refuses when there is nothing to publish", async () => {
@@ -204,7 +207,7 @@ describe("POST /api/knowledge/publish and /discard", () => {
     const res = await publish();
     expect(res.status).toBe(200);
     expect((await res.json()).data).toMatchObject({ published: true, version: 3 });
-    expect(rpc).toHaveBeenCalledWith("publish_knowledge", { p_salon_id: "salon-1" });
+    expect(rpc).toHaveBeenCalledWith("publish_knowledge", { p_practice_id: "practice-1" });
   });
 
   it("maps database rule violations to 422 (nothing published) and permission errors to 403", async () => {
@@ -215,35 +218,35 @@ describe("POST /api/knowledge/publish and /discard", () => {
     expect((await publish()).status).toBe(403);
   });
 
-  it("publish and discard are limited to owners and admins", async () => {
+  it("publish needs knowledge.publish and discard needs knowledge.edit", async () => {
     loadKnowledgeState.mockResolvedValue(state(1));
     await publish(); await discard();
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
-    expect(requireSalonContext.mock.calls.filter((c) => c[0]?.roles).length).toBe(2);
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "knowledge.publish" });
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "knowledge.edit" });
   });
 
-  it("discard calls the database function for the caller's salon", async () => {
+  it("discard calls the database function for the caller's practice", async () => {
     rpc.mockResolvedValue({ data: { removed_services: 2 }, error: null });
     const res = await discard();
     expect((await res.json()).data).toMatchObject({ discarded: true, removed_services: 2 });
-    expect(rpc).toHaveBeenCalledWith("discard_knowledge_drafts", { p_salon_id: "salon-1" });
+    expect(rpc).toHaveBeenCalledWith("discard_knowledge_drafts", { p_practice_id: "practice-1" });
   });
 });
 
 describe("POST /api/knowledge/test", () => {
-  const body = (extra: object = {}) => json({ messages: [{ role: "user", content: "How much is a gel manicure?" }], ...extra });
+  const body = (extra: object = {}) => json({ messages: [{ role: "user", content: "How much is a check-up?" }], ...extra });
 
-  it("runs a test turn for the caller's salon, passing preview and messages through", async () => {
+  it("runs a test turn for the caller's practice, passing preview and messages through", async () => {
     const res = await testAi(body({ preview: true }));
     expect(res.status).toBe(200);
-    expect(runTestTurn).toHaveBeenCalledWith(expect.objectContaining({ salonId: "salon-1", preview: true, messages: [{ role: "user", content: "How much is a gel manicure?" }] }));
+    expect(runTestTurn).toHaveBeenCalledWith(expect.objectContaining({ practiceId: "practice-1", preview: true, messages: [{ role: "user", content: "How much is a check-up?" }] }));
     expect((await res.json()).data.saved).toBe(false);
   });
 
-  it("is limited to owners and admins, validates the request, and ignores any salon id sent", async () => {
-    await testAi(body({ salonId: "other", salon_id: "other" }));
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
-    expect(runTestTurn).toHaveBeenCalledWith(expect.objectContaining({ salonId: "salon-1" }));
+  it("needs knowledge.edit, validates the request, and ignores any practice id sent", async () => {
+    await testAi(body({ practiceId: "other", practice_id: "other" }));
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "knowledge.edit" });
+    expect(runTestTurn).toHaveBeenCalledWith(expect.objectContaining({ practiceId: "practice-1" }));
     expect((await testAi(json({ messages: [{ role: "assistant", content: "x" }] }))).status).toBe(422);
     expect((await testAi(json({}))).status).toBe(422);
   });
@@ -256,7 +259,7 @@ describe("POST /api/knowledge/test", () => {
   });
 
   it("requires sign-in", async () => {
-    requireSalonContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
+    requirePracticeContext.mockRejectedValue(new ApiError(401, "unauthorized", "Authentication required"));
     expect((await testAi(body())).status).toBe(401);
     expect(runTestTurn).not.toHaveBeenCalled();
   });

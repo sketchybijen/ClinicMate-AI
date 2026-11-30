@@ -1,9 +1,9 @@
 /**
  * Query understanding for knowledge retrieval: tokenising, synonyms, and conversational context.
  *
- * Customers do not use the salon's words ("refill" for "infill", "drop in" for "walk-in", "mani" for
- * "manicure"). Every word is mapped to a canonical form through a synonym table, and the same
- * mapping is applied to the salon's own text and to the owner's "also known as" keywords, so
+ * Patients do not use the practice's words ("scale and polish" for "hygienist", "drop in" for "walk-in",
+ * "bleaching" for "whitening"). Every word is mapped to a canonical form through a synonym table, and the same
+ * mapping is applied to the practice's own text and to the practice's "also known as" keywords, so
  * different wordings meet in the middle. The result feeds two consumers:
  *   - the PostgreSQL full-text search (search_knowledge), as an OR of stems and synonyms, and
  *   - the in-app ranking used by the offline mock engine and by draft previews.
@@ -22,8 +22,9 @@ const STOP = new Set([
 
 /** Multi-word phrases that mean one thing. Replaced before tokenising so they behave as a single word. */
 const PHRASES: [RegExp, string][] = [
-  [/\btop[- ]?ups?\b/g, "topup"], [/\bwalk[- ]?ins?\b/g, "walkin"], [/\bdrop[- ]?ins?\b/g, "dropin"], [/\bcar[- ]park\b/g, "carpark"],
-  [/\bbooking fees?\b/g, "deposit"], [/\bhair removal\b/g, "waxing"], [/\bpay (?:up ?front|in advance)\b/g, "deposit"],
+  [/\bcheck[- ]?ups?\b/g, "checkup"], [/\bx[- ]?rays?\b/g, "xray"], [/\broot[- ]?canals?\b/g, "rootcanal"], [/\bscale and (?:polish|clean)\b/g, "hygiene"],
+  [/\bwalk[- ]?ins?\b/g, "walkin"], [/\bdrop[- ]?ins?\b/g, "dropin"], [/\bcar[- ]park\b/g, "carpark"],
+  [/\bbooking fees?\b/g, "deposit"], [/\bpay (?:up ?front|in advance)\b/g, "deposit"], [/\bwisdom teeth\b/g, "extraction"], [/\bstep[- ]free\b/g, "access"],
   [/\bspecial offers?\b/g, "promotion"], [/\b(?:any|some|current|latest) offers\b|\bwhat offers\b/g, "promotion"],
   [/\bturn(?:ing)? up\b/g, "walkin"], [/\bwithout (?:an? )?(?:appointment|booking)\b/g, "walkin"], [/\bno appointment\b/g, "walkin"],
 ];
@@ -33,35 +34,42 @@ const PHRASES: [RegExp, string][] = [
  * should appear in only one group.
  */
 const GROUPS: string[][] = [
-  ["lash", "lashes", "eyelash", "eyelashes"],
-  ["infill", "infills", "refill", "refills", "fill", "fills", "fillin", "fillins", "topup", "maintenance", "touchup"],
+  ["checkup", "checkups", "exam", "exams", "examination", "examinations", "inspection", "screening", "review", "recall"],
+  ["hygiene", "hygienist", "hygienists", "clean", "cleaned", "cleaning", "cleans", "polish", "polishing", "scale", "scaling", "descale"],
+  ["whitening", "whiten", "whitened", "bleaching", "bleach", "brighten", "brightening", "whiter"],
+  ["filling", "fillings", "filled", "composite", "amalgam"],
+  ["crown", "crowns", "cap", "caps", "bridge", "bridges"],
+  ["rootcanal", "endodontic", "endodontics", "rct"],
+  ["extraction", "extractions", "extract", "extracted", "removal"],
+  ["implant", "implants"],
+  ["veneer", "veneers"],
+  ["aligner", "aligners", "invisalign", "brace", "braces", "orthodontic", "orthodontics", "straighten", "straightening", "straighter"],
+  ["emergency", "emergencies", "urgent"],
+  ["xray", "xrays", "radiograph", "radiographs"],
+  ["consultation", "consultations", "consult", "assessment"],
+  ["access", "accessible", "wheelchair", "ramp", "lift", "disabled", "disability"],
+  ["nervous", "anxious", "anxiety", "phobia", "scared", "afraid", "sedation"],
+  ["child", "children", "kid", "kids", "paediatric", "pediatric", "baby", "toddler"],
   ["walkin", "walkins", "walk", "ins", "drop", "dropin", "dropins", "unbooked", "spontaneous"],
   ["price", "prices", "cost", "costs", "charge", "charges", "fee", "fees", "rate", "rates", "pricing", "pricelist", "much", "expensive", "cheap", "afford"],
   ["hours", "hour", "open", "opening", "opens", "close", "closing", "closes", "closed", "times", "timetable", "weekend", "weekends", "sunday", "saturday"],
   ["location", "locate", "located", "where", "address", "find", "directions", "postcode", "map", "street", "area", "nearby"],
   ["parking", "park", "parks", "carpark", "car"],
   ["payment", "pay", "payments", "paying", "card", "cards", "cash", "contactless", "visa", "mastercard", "amex", "apple", "bank", "transfer"],
+  ["finance", "financing", "instalment", "instalments", "installment", "installments"],
   ["deposit", "deposits", "upfront", "prepay", "holding"],
   ["cancel", "cancellation", "cancellations", "cancelling", "notice"],
   ["late", "lateness", "delayed", "delay", "tardy", "behind"],
   ["refund", "refunds", "reimburse", "reimbursement"],
   ["prepare", "preparation", "prep", "preparing", "before", "bring", "wear", "arrive", "beforehand"],
   ["promotion", "promotions", "promo", "promos", "deal", "deals", "discount", "discounts", "special", "specials", "voucher", "vouchers", "sale", "student", "loyalty"],
-  ["manicure", "manicures", "mani", "manis"],
-  ["pedicure", "pedicures", "pedi", "pedis", "feet", "foot", "toes", "toe"],
-  ["brow", "brows", "eyebrow", "eyebrows"],
-  ["tint", "tints", "tinting", "dye", "dyeing"],
-  ["wax", "waxing", "waxes", "threading"],
-  ["acrylic", "acrylics"],
-  ["gel", "gels", "shellac"],
-  ["extension", "extensions", "extend"],
   ["booking", "book", "books", "appointment", "appointments", "reserve", "reservation", "slot", "slots", "schedule"],
 ];
 
 const CANON = new Map<string, string>();
 for (const g of GROUPS) for (const w of g) CANON.set(w, g[0]);
 
-/** Group representatives for topics that are about the SALON, not about one service. Excluded when matching services. */
+/** Group representatives for topics that are about the PRACTICE, not about one service. Excluded when matching services. */
 export const TOPIC_WORDS = new Set(["price", "hours", "location", "parking", "payment", "deposit", "cancel", "late", "refund", "prepare", "promotion", "walkin", "booking"]);
 
 const stem = (w: string) => (w.length > 4 && w.endsWith("ies") ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
@@ -90,8 +98,8 @@ function groupOf(canon: string): string[] {
 }
 
 /**
- * Search terms for the database: the canonical tokens of the customer's current message AND their
- * recent messages (so a follow-up like "what about infills?" still carries "lash" from before),
+ * Search terms for the database: the canonical tokens of the patient's current message AND their
+ * recent messages (so a follow-up like "what about the hygienist?" still carries "price" from before),
  * each expanded to all its synonyms. Lower-case letters and digits only.
  */
 export function retrievalTerms(history: { role: "user" | "assistant"; content: string }[], message: string, maxTerms = 40): string[] {
@@ -136,5 +144,5 @@ export function topics(text: string): Set<string> {
 }
 
 const REFERENCE = /\b(those|that|these|this|them|it|the same|that one|those ones)\b/i;
-/** "How much are those?", "Do you offer that?": the customer is pointing at something said earlier. */
+/** "How much are those?", "Do you offer that?": the patient is pointing at something said earlier. */
 export const refersToEarlier = (text: string) => REFERENCE.test(text);

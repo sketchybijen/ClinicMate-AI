@@ -3,8 +3,8 @@ import { parseWebhookPayload } from "@/lib/whatsapp/parse";
 import { verifyWebhookSignature } from "@/lib/whatsapp/signature";
 import { DEFAULT_SIM_NUMBER, buildSimulatedInbound, isSimulatedNumber } from "@/lib/whatsapp/simulate";
 
-const requireSalonContext = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ requireSalonContext: (...a: unknown[]) => requireSalonContext(...a) }));
+const requirePracticeContext = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ requirePracticeContext: (...a: unknown[]) => requirePracticeContext(...a) }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ marker: "admin" }) }));
 
 const ensureSimulatorAccount = vi.fn(async (..._a: unknown[]) => "900000000001");
@@ -42,8 +42,8 @@ beforeEach(() => {
   recentJobProblems.mockClear(); seedSampleKnowledge.mockClear(); knowledgeCounts.mockClear();
   vi.stubEnv("WHATSAPP_MODE", "mock");
   vi.stubEnv("WHATSAPP_APP_SECRET", SECRET);
-  requireSalonContext.mockReset();
-  requireSalonContext.mockResolvedValue({ salonId: "salon-1", role: "owner", user: { id: "u1" } });
+  requirePracticeContext.mockReset();
+  requirePracticeContext.mockResolvedValue({ practiceId: "practice-1", role: "organisation_owner", user: { id: "u1" } });
 });
 
 describe("simulator is impossible to use against real WhatsApp", () => {
@@ -57,9 +57,9 @@ describe("simulator is impossible to use against real WhatsApp", () => {
     expect(resetSimulatedCustomer).not.toHaveBeenCalled();
   });
 
-  it("is limited to owners and admins", async () => {
+  it("requires the knowledge.publish permission", async () => {
     await GET(new Request("http://x/api/dev/simulator"));
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "knowledge.publish" });
   });
 
   it("only accepts reserved test numbers, so a real customer's number can never be simulated or deleted", async () => {
@@ -75,7 +75,7 @@ describe("simulator is impossible to use against real WhatsApp", () => {
 
 describe("POST /api/dev/simulator", () => {
   it("sends a correctly SIGNED fake message through the real webhook handler, then runs the queue", async () => {
-    const res = await post({ text: "How much is a gel manicure?" });
+    const res = await post({ text: "How much is a check-up?" });
     expect(res.status).toBe(201);
     expect(webhookRequests).toHaveLength(1);
 
@@ -83,9 +83,9 @@ describe("POST /api/dev/simulator", () => {
     const raw = await req.text();
     expect(verifyWebhookSignature(raw, req.headers.get("x-hub-signature-256"), SECRET)).toBe(true);
     const [event] = parseWebhookPayload(JSON.parse(raw));
-    expect(event).toMatchObject({ kind: "message", phoneNumberId: "900000000001", waId: DEFAULT_SIM_NUMBER, body: "How much is a gel manicure?" });
+    expect(event).toMatchObject({ kind: "message", phoneNumberId: "900000000001", waId: DEFAULT_SIM_NUMBER, body: "How much is a check-up?" });
     expect(runPendingJobs).toHaveBeenCalled();
-    expect(loadSimulatorState).toHaveBeenCalledWith(expect.anything(), "salon-1", DEFAULT_SIM_NUMBER);
+    expect(loadSimulatorState).toHaveBeenCalledWith(expect.anything(), "practice-1", DEFAULT_SIM_NUMBER);
     expect((await res.json()).data.engine).toEqual({ whatsapp: "mock", ai: "mock" });
   });
 
@@ -123,12 +123,12 @@ describe("POST /api/dev/simulator", () => {
 });
 
 describe("PUT /api/dev/simulator (load sample data)", () => {
-  it("loads sample data for the caller's salon and reports the counts", async () => {
+  it("loads sample data for the caller's practice and reports the counts", async () => {
     knowledgeCounts.mockResolvedValueOnce({ services: 6, faqs: 4 });
     const res = await PUT();
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({ seeded: true, knowledge: { services: 6, faqs: 4 } });
-    expect(seedSampleKnowledge).toHaveBeenCalledWith(expect.anything(), "salon-1");
+    expect(seedSampleKnowledge).toHaveBeenCalledWith(expect.anything(), "practice-1");
   });
 
   it("is dead in live mode and for non-owners", async () => {
@@ -137,10 +137,10 @@ describe("PUT /api/dev/simulator (load sample data)", () => {
     expect(seedSampleKnowledge).not.toHaveBeenCalled();
     vi.stubEnv("WHATSAPP_MODE", "mock");
     await PUT();
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "knowledge.publish" });
   });
 
-  it("GET reports how much salon information exists so the page can offer the sample data", async () => {
+  it("GET reports how much practice information exists so the page can offer the sample data", async () => {
     knowledgeCounts.mockResolvedValueOnce({ services: 0, faqs: 0 });
     const res = await GET(new Request("http://x/api/dev/simulator"));
     expect((await res.json()).data.knowledge).toEqual({ services: 0, faqs: 0 });
@@ -148,10 +148,10 @@ describe("PUT /api/dev/simulator (load sample data)", () => {
 });
 
 describe("DELETE /api/dev/simulator", () => {
-  it("resets only the given simulated customer in the caller's salon", async () => {
+  it("resets only the given simulated customer in the caller's practice", async () => {
     const res = await DELETE(new Request("http://x/api/dev/simulator?from=447700900002", { method: "DELETE" }));
     expect(res.status).toBe(200);
-    expect(resetSimulatedCustomer).toHaveBeenCalledWith(expect.anything(), "salon-1", "447700900002");
+    expect(resetSimulatedCustomer).toHaveBeenCalledWith(expect.anything(), "practice-1", "447700900002");
   });
 });
 

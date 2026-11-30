@@ -68,8 +68,8 @@ describe("live mode", () => {
   });
 
   it("verifies credentials by reading the number profile", async () => {
-    const f = respond(200, { display_phone_number: "+1 555-000-1111", verified_name: "Glow Nails" });
-    expect(await verifyCredentials(input.phoneNumberId, input.accessToken)).toEqual({ displayPhoneNumber: "+1 555-000-1111", verifiedName: "Glow Nails" });
+    const f = respond(200, { display_phone_number: "+1 555-000-1111", verified_name: "Elm Street Dental" });
+    expect(await verifyCredentials(input.phoneNumberId, input.accessToken)).toEqual({ displayPhoneNumber: "+1 555-000-1111", verifiedName: "Elm Street Dental" });
     expect((f.mock.calls[0] as [string])[0]).toContain("fields=display_phone_number,verified_name");
     respond(401, { error: { message: "Expired", code: 190 } });
     expect(await verifyCredentials(input.phoneNumberId, "x").catch((e) => e)).toMatchObject({ kind: "auth", retryable: false });

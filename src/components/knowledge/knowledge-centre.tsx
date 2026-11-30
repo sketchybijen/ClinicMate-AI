@@ -48,7 +48,7 @@ export function KnowledgeCentre() {
       <nav aria-label="Sections" className="flex flex-wrap gap-2 text-sm">
         {LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border bg-card px-3 py-1 hover:bg-muted">{label}</a>)}
       </nav>
-      {!data.canEdit && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">You can view this information. Only the salon owner or an admin can change it.</p>}
+      {!data.canEdit && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">You can view this information. Only the practice owner or an admin can change it.</p>}
       <BusinessSection key={k(data.business)} business={data.business} canEdit={data.canEdit} refresh={refresh} />
       <ServicesSection services={data.services} canEdit={data.canEdit} refresh={refresh} />
       <FaqsSection faqs={data.faqs} canEdit={data.canEdit} refresh={refresh} />

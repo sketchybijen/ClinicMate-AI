@@ -14,7 +14,7 @@ const ingestStore = {
 const runPendingJobs = vi.fn(async (..._a: unknown[]) => ({ ran: 0, completed: 0, retried: 0, dead: 0 }));
 const queueStaffMessage = vi.fn();
 const upsert = vi.fn(async (..._a: unknown[]) => ({ error: null as null | { message: string } }));
-let accountRow: { salon_id: string } | null = null;
+let accountRow: { practice_id: string } | null = null;
 let messageRow: Record<string, unknown> = { id: "msg1", status: "sent", error: null, wa_message_id: "wamid.MOCK.abc" };
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -33,9 +33,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/database/messaging", () => ({ createIngestStore: () => ingestStore, queueStaffMessage: (...a: unknown[]) => queueStaffMessage(...a) }));
 vi.mock("@/lib/jobs/run", () => ({ runPendingJobs: (...a: unknown[]) => runPendingJobs(...a) }));
 
-const session = { role: "owner", salonId: "salon-1", user: { id: "user-1" }, supabase: null as unknown };
-const requireSalonContext = vi.fn();
-vi.mock("@/lib/api/auth", () => ({ requireSalonContext: (...a: unknown[]) => requireSalonContext(...a) }));
+const session = { role: "organisation_owner", practiceId: "practice-1", user: { id: "user-1" }, supabase: null as unknown };
+const requirePracticeContext = vi.fn();
+vi.mock("@/lib/api/auth", () => ({ requirePracticeContext: (...a: unknown[]) => requirePracticeContext(...a) }));
 
 import { GET as verify, POST as webhook } from "@/app/api/webhooks/whatsapp/route";
 import { GET as cronJobs } from "@/app/api/cron/jobs/route";
@@ -59,14 +59,14 @@ beforeEach(() => {
   vi.stubEnv("WHATSAPP_MODE", "mock");
   vi.stubEnv("WHATSAPP_TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
   Object.values(ingestStore).forEach((f) => f.mockReset());
-  ingestStore.findAccount.mockResolvedValue({ salonId: "salon-1", status: "connected" });
+  ingestStore.findAccount.mockResolvedValue({ practiceId: "practice-1", status: "connected" });
   ingestStore.ingestMessage.mockResolvedValue({ duplicate: false, jobId: "job-1" });
   ingestStore.recordStatus.mockResolvedValue({ duplicate: false });
   runPendingJobs.mockClear(); queueStaffMessage.mockReset(); upsert.mockClear();
   accountRow = null;
   messageRow = { id: "msg1", status: "sent", error: null, wa_message_id: "wamid.MOCK.abc" };
-  requireSalonContext.mockReset();
-  requireSalonContext.mockResolvedValue(session);
+  requirePracticeContext.mockReset();
+  requirePracticeContext.mockResolvedValue(session);
 });
 
 describe("GET /api/webhooks/whatsapp (Meta verification)", () => {
@@ -106,11 +106,11 @@ describe("POST /api/webhooks/whatsapp", () => {
     expect(ingestStore.ingestMessage).not.toHaveBeenCalled();
   });
 
-  it("stores a valid message for the right salon and schedules background processing after responding", async () => {
+  it("stores a valid message for the right practice and schedules background processing after responding", async () => {
     const res = await webhook(post(inboundTextPayload()));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: { received: true, messages: 1, statuses: 0, duplicates: 0 } });
-    expect(ingestStore.ingestMessage).toHaveBeenCalledWith("salon-1", expect.objectContaining({ messageId: "wamid.HBgLTEST1" }), expect.anything());
+    expect(ingestStore.ingestMessage).toHaveBeenCalledWith("practice-1", expect.objectContaining({ messageId: "wamid.HBgLTEST1" }), expect.anything());
     // Not yet run: it is deferred until after the response is sent.
     expect(runPendingJobs).not.toHaveBeenCalled();
     expect(afterCallbacks).toHaveLength(1);
@@ -188,10 +188,10 @@ describe("POST /api/onboarding/whatsapp", () => {
   const creds = { phoneNumberId: "109876543210987", accessToken: "EAAG" + "x".repeat(40) };
   const req = (b: unknown) => new Request("http://x", { method: "POST", body: JSON.stringify(b) });
 
-  it("requires owner/admin", async () => {
-    requireSalonContext.mockRejectedValue(new UnauthorizedStub());
+  it("requires the integrations.manage permission", async () => {
+    requirePracticeContext.mockRejectedValue(new UnauthorizedStub());
     await connect(req(creds));
-    expect(requireSalonContext).toHaveBeenCalledWith({ roles: ["owner", "admin"] });
+    expect(requirePracticeContext).toHaveBeenCalledWith({ permission: "integrations.manage" });
   });
 
   it("validates input", async () => {
@@ -204,7 +204,7 @@ describe("POST /api/onboarding/whatsapp", () => {
     expect(res.status).toBe(201);
     expect((await res.json()).data).toMatchObject({ status: "pending", mode: "mock", verified: false });
     const saved = upsert.mock.calls[0][0] as Record<string, unknown>;
-    expect(saved).toMatchObject({ salon_id: "salon-1", phone_number_id: creds.phoneNumberId, status: "pending" });
+    expect(saved).toMatchObject({ practice_id: "practice-1", phone_number_id: creds.phoneNumberId, status: "pending" });
     expect(saved.access_token_encrypted).toMatch(/^v1:/);
     expect(JSON.stringify(saved)).not.toContain(creds.accessToken);
     // Manual connections must not touch columns from the embedded-signup migration.
@@ -216,14 +216,14 @@ describe("POST /api/onboarding/whatsapp", () => {
     expect(JSON.stringify(await (await connect(req(creds))).json())).not.toContain(creds.accessToken);
   });
 
-  it("refuses a number that is already connected to another salon", async () => {
-    accountRow = { salon_id: "someone-else" };
+  it("refuses a number that is already connected to another practice", async () => {
+    accountRow = { practice_id: "someone-else" };
     expect((await connect(req(creds))).status).toBe(409);
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it("allows re-connecting the salon's own number", async () => {
-    accountRow = { salon_id: "salon-1" };
+  it("allows re-connecting the practice's own number", async () => {
+    accountRow = { practice_id: "practice-1" };
     expect((await connect(req(creds))).status).toBe(201);
   });
 
@@ -263,9 +263,9 @@ describe("POST /api/conversations/[id]/reply", () => {
       result.overrideTypes = () => result;
       return result;
     };
-    requireSalonContext.mockResolvedValue({ ...session, supabase: { from: () => q } });
+    requirePracticeContext.mockResolvedValue({ ...session, supabase: { from: () => q } });
   };
-  const open = () => ({ id: ID, last_inbound_at: new Date(Date.now() - 3600_000).toISOString(), customers: { opted_out: false } });
+  const open = () => ({ id: ID, last_inbound_at: new Date(Date.now() - 3600_000).toISOString(), patients: { opted_out: false } });
 
   it("queues, delivers immediately and reports the outcome (flagging simulated sends)", async () => {
     sessionWith(open());
@@ -273,11 +273,11 @@ describe("POST /api/conversations/[id]/reply", () => {
     const res = await call(ID, { body: "See you Friday!" });
     expect(res.status).toBe(201);
     expect((await res.json()).data).toEqual({ messageId: "msg1", status: "sent", error: null, simulated: true });
-    expect(queueStaffMessage).toHaveBeenCalledWith(expect.anything(), { salonId: "salon-1", conversationId: ID, body: "See you Friday!", userId: "user-1" });
+    expect(queueStaffMessage).toHaveBeenCalledWith(expect.anything(), { practiceId: "practice-1", conversationId: ID, body: "See you Friday!", userId: "user-1" });
     expect(runPendingJobs).toHaveBeenCalledWith({ jobId: "job9", limit: 1 });
   });
 
-  it("returns 404 for conversations outside the user's salon (RLS returns nothing)", async () => {
+  it("returns 404 for conversations outside the user's practice (RLS returns nothing)", async () => {
     sessionWith(null);
     expect((await call(ID, { body: "hi" })).status).toBe(404);
     expect(queueStaffMessage).not.toHaveBeenCalled();
@@ -295,8 +295,8 @@ describe("POST /api/conversations/[id]/reply", () => {
     expect(queueStaffMessage).not.toHaveBeenCalled();
   });
 
-  it("returns 409 for opted-out customers", async () => {
-    sessionWith({ ...open(), customers: { opted_out: true } });
+  it("returns 409 for opted-out patients", async () => {
+    sessionWith({ ...open(), patients: { opted_out: true } });
     expect((await call(ID, { body: "hi" })).status).toBe(409);
     expect(queueStaffMessage).not.toHaveBeenCalled();
   });
@@ -311,7 +311,7 @@ describe("POST /api/conversations/[id]/reply", () => {
   it("reports a failed send honestly", async () => {
     sessionWith(open());
     queueStaffMessage.mockResolvedValue({ messageId: "msg1", jobId: "job9" });
-    messageRow = { id: "msg1", status: "failed", error: "WhatsApp is not connected for this salon", wa_message_id: null };
+    messageRow = { id: "msg1", status: "failed", error: "WhatsApp is not connected for this practice", wa_message_id: null };
     expect((await (await call(ID, { body: "hi" })).json()).data).toMatchObject({ status: "failed", error: expect.stringMatching(/not connected/), simulated: false });
   });
 });

@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -21,13 +21,13 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   try {
-    const { salonId } = await requireSalonContext({ roles: ["owner", "admin"] });
+    const { practiceId } = await requirePracticeContext({ permission: "integrations.manage" });
     const config = embeddedSignupConfig();
     if (!config) throw new ApiError(400, "embedded_signup_unavailable", "One-click connect is not set up on this server.");
 
     const input = embeddedSignupSchema.parse(await readJson(req));
     const db = createSupabaseAdminClient();
-    await assertNumberAvailable(db, salonId, input.phoneNumberId);
+    await assertNumberAvailable(db, practiceId, input.phoneNumberId);
 
     let result;
     try {
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     }
 
     await saveWhatsAppAccount(db, {
-      salonId, phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, displayPhoneNumber: result.displayPhoneNumber,
+      practiceId, phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, displayPhoneNumber: result.displayPhoneNumber,
       accessToken: result.accessToken, registrationPin: result.registrationPin,
       status: "connected", note: result.note, connectedVia: "embedded_signup",
     });

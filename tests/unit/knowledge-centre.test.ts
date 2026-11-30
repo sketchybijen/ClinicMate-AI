@@ -7,12 +7,12 @@ import { usedSources } from "@/lib/ai/sources";
 import { MockAiProvider } from "@/lib/ai/providers/mock";
 import { rateLimit, _resetRateLimits } from "@/lib/api/rate-limit";
 import type { ReceptionistStore } from "@/lib/ai/receptionist";
-import { glowNails } from "../helpers/knowledge-fixtures";
+import { elmStreetDental } from "../helpers/knowledge-fixtures";
 
 describe("input validation", () => {
   it("accepts a service, turns blanks into null, and rejects bad prices and durations", () => {
-    const ok = serviceCreateSchema.parse({ name: " Gel Manicure ", category: "", priceCents: 3500, durationMinutes: 45, keywords: "mani, shellac" });
-    expect(ok).toMatchObject({ name: "Gel Manicure", category: null, priceCents: 3500, keywords: "mani, shellac" });
+    const ok = serviceCreateSchema.parse({ name: " Routine Check-up ", category: "", priceCents: 3500, durationMinutes: 45, keywords: "six monthly check up, exam" });
+    expect(ok).toMatchObject({ name: "Routine Check-up", category: null, priceCents: 3500, keywords: "six monthly check up, exam" });
     expect(serviceCreateSchema.safeParse({ name: "" }).success).toBe(false);
     expect(serviceCreateSchema.safeParse({ name: "x", priceCents: -1 }).success).toBe(false);
     expect(serviceCreateSchema.safeParse({ name: "x", priceCents: 35.5 }).success).toBe(false);
@@ -21,9 +21,9 @@ describe("input validation", () => {
     expect(serviceCreateSchema.parse({ name: "x", priceCents: null }).priceCents).toBeNull();   // "no price listed" is allowed
   });
 
-  it("patches need at least one field and ignore unknown ones (no salon_id, status or draft smuggling)", () => {
+  it("patches need at least one field and ignore unknown ones (no practice_id, status or draft smuggling)", () => {
     expect(servicePatchSchema.safeParse({}).success).toBe(false);
-    const parsed = servicePatchSchema.parse({ priceCents: 4000, salon_id: "evil", status: "published", draft: {} });
+    const parsed = servicePatchSchema.parse({ priceCents: 4000, practice_id: "evil", status: "published", draft: {} });
     expect(Object.keys(parsed)).toEqual(["priceCents"]);
   });
 
@@ -62,7 +62,7 @@ describe("input validation", () => {
 
 describe("draft columns", () => {
   it("maps API fields to columns and drops anything unknown", () => {
-    expect(toColumns("services", { name: "Lift", priceCents: 4500, isActive: false, salon_id: "evil", status: "published" })).toEqual({ name: "Lift", price_cents: 4500, is_active: false });
+    expect(toColumns("services", { name: "Lift", priceCents: 4500, isActive: false, practice_id: "evil", status: "published" })).toEqual({ name: "Lift", price_cents: 4500, is_active: false });
     expect(toColumns("faqs", { question: "q", answer: "a", draft: {} })).toEqual({ question: "q", answer: "a" });
     expect(toColumns("knowledge_entries", { kind: "info", expiresOn: null })).toEqual({ kind: "info", expires_on: null });
     expect(mapKeys({ name: "x", postcode: "y", nope: 1 }, BUSINESS_MAP)).toEqual({ name: "x", postcode: "y" });
@@ -80,8 +80,8 @@ describe("draft columns", () => {
 
 describe("pre-publish validation", () => {
   const good = (): EffectiveKnowledge => ({
-    business: { name: "Glow", address_line1: "1 High St", city: "Leeds", postcode: "LS1 4AB", phone: "+441132345678", email: null, website: null, opening_hours: { mon: { open: "09:00", close: "17:00" } } },
-    services: [{ id: "s1", name: "Gel Manicure", category: null, description: null, price_cents: 3500, price_is_from: false, duration_minutes: 45, additional_info: null, keywords: null, is_active: true, sort_order: 0 }],
+    business: { name: "Elm Street Dental", address_line1: "1 High St", city: "Leeds", postcode: "LS1 4AB", phone: "+441132345678", email: null, website: null, opening_hours: { mon: { open: "09:00", close: "17:00" } } },
+    services: [{ id: "s1", name: "Routine Check-up", category: null, description: null, price_cents: 3500, price_is_from: false, duration_minutes: 45, additional_info: null, keywords: null, is_active: true, sort_order: 0 }],
     faqs: [{ id: "f1", question: "Walk-ins?", answer: "Yes, subject to availability.", keywords: null, is_active: true, sort_order: 0 }],
     entries: [{ id: "e1", kind: "promotion", title: "Offer", body: "10% off", keywords: null, expires_on: "2999-01-01", is_active: true, sort_order: 0 }],
   });
@@ -128,15 +128,15 @@ describe("pre-publish validation", () => {
 });
 
 describe("which knowledge an answer used", () => {
-  const k = glowNails();
+  const k = elmStreetDental();
   it("identifies services, FAQs and policies the reply drew on", () => {
-    const s = usedSources("Gel Manicure is £35 and takes about 45 minutes.", k);
-    expect(s).toContainEqual({ kind: "service", label: "Gel Manicure" });
-    expect(usedSources("Yes, subject to availability, but booking ahead is best.", k)).toContainEqual({ kind: "faq", label: "Do you take walk-ins?" });
-    expect(usedSources("A £10 deposit is taken when your appointment is confirmed.", k)).toContainEqual({ kind: "policy", label: "Deposit policy" });
+    const s = usedSources("Routine Check-up is £55 and takes about 20 minutes.", k);
+    expect(s).toContainEqual({ kind: "service", label: "Routine Check-up" });
+    expect(usedSources("We work by appointment, so please book ahead.", k)).toContainEqual({ kind: "faq", label: "Do you take walk-ins?" });
+    expect(usedSources("A £20 deposit is taken when your appointment is confirmed.", k)).toContainEqual({ kind: "policy", label: "Deposit policy" });
     expect(usedSources("Our opening hours are: Mon: 09:00-17:30.", k)).toContainEqual({ kind: "hours", label: "Opening hours" });
   });
-  it("reports nothing for a reply that used no salon information", () => {
+  it("reports nothing for a reply that used no practice information", () => {
     expect(usedSources("Could you tell me a little more about what you'd like to know?", k)).toEqual([]);
   });
 });
@@ -155,21 +155,21 @@ describe("rate limiting", () => {
 describe("test your AI turn", () => {
   const loads: { terms: string[]; preview: boolean | undefined }[] = [];
   const store: ReceptionistStore = {
-    async loadKnowledge(_salonId, terms, options) { loads.push({ terms, preview: options?.preview }); return glowNails(); },
+    async loadKnowledge(_practiceId, terms, options) { loads.push({ terms, preview: options?.preview }); return elmStreetDental(); },
     async loadConversation() { throw new Error("a test turn must never read real conversations"); },
   };
   const provider = new MockAiProvider();
   const turn = (messages: { role: "user" | "assistant"; content: string }[], extra: object = {}) =>
-    runTestTurn({ store, provider, salonId: "salon-1", messages, now: new Date("2026-06-05T10:00:00Z"), ...extra });
+    runTestTurn({ store, provider, practiceId: "practice-1", messages, now: new Date("2026-06-05T10:00:00Z"), ...extra });
 
   it("answers, reports the knowledge it used, and says nothing was saved", async () => {
-    const r = await turn([{ role: "user", content: "How much is a gel manicure?" }]);
-    expect(r.reply).toContain("£35");
+    const r = await turn([{ role: "user", content: "How much is a check-up?" }]);
+    expect(r.reply).toContain("£55");
     expect(r.knowledgeUsed).toBe(true);
-    expect(r.usedKnowledge).toContainEqual({ kind: "service", label: "Gel Manicure" });
+    expect(r.usedKnowledge).toContainEqual({ kind: "service", label: "Routine Check-up" });
     expect(r.escalation).toEqual({ wouldEscalate: false });
     expect(r.saved).toBe(false);
-    expect(r.engine).toMatchObject({ provider: "mock", promptVersion: "receptionist.v2" });
+    expect(r.engine).toMatchObject({ provider: "mock", promptVersion: "receptionist.v3" });
     expect(r.retrieved.searchTerms).toContain("price");
   });
 
@@ -178,16 +178,16 @@ describe("test your AI turn", () => {
     expect(human.escalation).toMatchObject({ wouldEscalate: true, reason: "human_request", pausesAi: true, ruleBased: true });
     expect(human.engine.modelCalled).toBe(false);
 
-    const unknown = await turn([{ role: "user", content: "do you do microblading?" }]);
+    const unknown = await turn([{ role: "user", content: "do you offer sedation?" }]);
     expect(unknown.escalation).toMatchObject({ wouldEscalate: true, reason: "low_confidence", pausesAi: false, ruleBased: false });
     expect((unknown.escalation as { explanation: string }).explanation).toMatch(/carry on answering/);
   });
 
   it("uses earlier turns of the test conversation for follow-ups", async () => {
     const r = await turn([
-      { role: "user", content: "How much is a gel manicure?" },
-      { role: "assistant", content: "Gel Manicure is £35 and takes about 45 minutes. Would you like to request an appointment?" },
-      { role: "user", content: "and a pedicure?" },
+      { role: "user", content: "How much is a check-up?" },
+      { role: "assistant", content: "Routine Check-up is £55 and takes about 20 minutes. Would you like to request an appointment?" },
+      { role: "user", content: "and a hygienist?" },
     ]);
     expect(r.retrieved.searchTerms).toContain("price");          // topic carried from the earlier question
   });
@@ -195,12 +195,12 @@ describe("test your AI turn", () => {
   it("collects booking details across turns, and reports (without creating) the request", async () => {
     let collected = {};
     const history: { role: "user" | "assistant"; content: string }[] = [];
-    for (const text of ["Hi I'm Sam, book a gel manicure tomorrow at 2pm"]) {
+    for (const text of ["Hi I'm Sam, book a check-up tomorrow at 2pm"]) {
       history.push({ role: "user", content: text });
       const r = await turn(history, { collected });
       collected = r.collectedFields;
-      expect(r.appointment).toMatchObject({ wouldCreateRequest: true, status: "PENDING", fields: { customer_name: "Sam", service_name: "Gel Manicure" } });
-      expect(r.reply).toContain("I've passed your appointment request to the salon.");
+      expect(r.appointment).toMatchObject({ wouldCreateRequest: true, status: "PENDING", fields: { customer_name: "Sam", service_name: "Routine Check-up" } });
+      expect(r.reply).toContain("I've passed your appointment request to the practice.");
     }
   });
 
@@ -214,7 +214,7 @@ describe("test your AI turn", () => {
   });
 
   it("only accepts known collected fields as short strings", () => {
-    expect(sanitizeCollected({ service_name: "Gel", customer_name: 5, evil: "x", notes: "y".repeat(500) })).toEqual({ service_name: "Gel" });
+    expect(sanitizeCollected({ service_name: "Check-up", customer_name: 5, evil: "x", notes: "y".repeat(500) })).toEqual({ service_name: "Check-up" });
     expect(sanitizeCollected(undefined)).toEqual({});
   });
 });

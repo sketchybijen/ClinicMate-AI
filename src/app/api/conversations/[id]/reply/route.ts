@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError, notFound } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -13,25 +13,25 @@ export const dynamic = "force-dynamic";
  * POST /api/conversations/[id]/reply — a staff member sends a WhatsApp message to the customer.
  *
  * The conversation is loaded through the user's own session (RLS), so a user can only reply
- * in their salon's conversations. The window and opt-out checks run before anything is queued,
+ * in their practice's conversations. The window and opt-out checks run before anything is queued,
  * giving staff an immediate, clear refusal instead of a silently failed message.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/conversations/[id]/reply">) {
   try {
-    const { supabase, salonId, user } = await requireSalonContext();
+    const { supabase, practiceId, user } = await requirePracticeContext({ permission: "conversations.reply" });
     const parsedId = uuidSchema.safeParse((await ctx.params).id);
     if (!parsedId.success) throw notFound("Conversation not found");
     const { body } = replySchema.parse(await readJson(req));
 
     const { data: conv, error } = await supabase
       .from("conversations")
-      .select("id, last_inbound_at, customers(opted_out)")
-      .eq("id", parsedId.data).eq("salon_id", salonId).maybeSingle()
-      .overrideTypes<{ id: string; last_inbound_at: string | null; customers: { opted_out: boolean } | null }>();
+      .select("id, last_inbound_at, patients(opted_out)")
+      .eq("id", parsedId.data).eq("practice_id", practiceId).maybeSingle()
+      .overrideTypes<{ id: string; last_inbound_at: string | null; patients: { opted_out: boolean } | null }>();
     if (error) throw error;
     if (!conv) throw notFound("Conversation not found");
 
-    if (conv.customers?.opted_out) {
+    if (conv.patients?.opted_out) {
       throw new ApiError(409, "opted_out", "This customer has opted out of messages.");
     }
     if (!isWithinServiceWindow(conv.last_inbound_at)) {
@@ -40,7 +40,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/conversations/[
     }
 
     const db = createSupabaseAdminClient();
-    const { messageId, jobId } = await queueStaffMessage(db, { salonId, conversationId: conv.id, body, userId: user.id });
+    const { messageId, jobId } = await queueStaffMessage(db, { practiceId, conversationId: conv.id, body, userId: user.id });
     // Try to deliver right now so the caller sees the real outcome; a retryable failure stays queued.
     await runPendingJobs({ jobId, limit: 1 });
 

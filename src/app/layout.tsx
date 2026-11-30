@@ -8,7 +8,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: { default: "ClinicMate AI", template: "%s · ClinicMate AI" },
-  description: "Never miss a beauty enquiry. ClinicMate answers routine questions on WhatsApp and captures appointment requests.",
+  description: "Never miss a patient enquiry. ClinicMate answers routine questions on WhatsApp and captures appointment requests.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

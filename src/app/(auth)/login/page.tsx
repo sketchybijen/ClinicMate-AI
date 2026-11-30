@@ -38,7 +38,7 @@ function LoginForm() {
     <form onSubmit={onSubmit} className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Welcome back</h1>
-        <p className="text-sm text-muted-foreground">Sign in to manage your salon&apos;s WhatsApp enquiries.</p>
+        <p className="text-sm text-muted-foreground">Sign in to manage your practice&apos;s WhatsApp enquiries.</p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>

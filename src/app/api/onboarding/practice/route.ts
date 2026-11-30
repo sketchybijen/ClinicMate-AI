@@ -2,13 +2,13 @@ import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { requireUser } from "@/lib/api/auth";
 import { conflict, ApiError } from "@/lib/api/errors";
 import { checkPostcodeExists } from "@/lib/address/postcode";
-import { onboardingSalonSchema } from "@/lib/validation/salon";
+import { onboardingPracticeSchema } from "@/lib/validation/practice";
 
-/** POST /api/onboarding/salon — create the caller's salon and make them its owner. */
+/** POST /api/onboarding/practice — create the caller's organisation, first practice and primary location; the caller becomes the organisation owner. */
 export async function POST(req: Request) {
   try {
     const { supabase } = await requireUser();
-    const input = onboardingSalonSchema.parse(await readJson(req));
+    const input = onboardingPracticeSchema.parse(await readJson(req));
 
     if ((await checkPostcodeExists(input.postcode)) === "not_found") {
       throw new ApiError(422, "validation_error", "Invalid input", [
@@ -16,9 +16,9 @@ export async function POST(req: Request) {
       ]);
     }
 
-    const { data, error } = await supabase.rpc("create_salon_with_owner", {
-      p_name: input.name,
-      p_category: input.category,
+    const { data, error } = await supabase.rpc("create_organisation_with_practice", {
+      p_organisation_name: input.organisationName ?? input.practiceName,
+      p_practice_name: input.practiceName,
       p_address_line1: input.addressLine1,
       p_address_line2: input.addressLine2 ?? null,
       p_city: input.city,
@@ -28,10 +28,11 @@ export async function POST(req: Request) {
       p_owner_name: input.ownerName,
     });
     if (error) {
-      if (error.code === "23505") throw conflict("This account already has a salon");
+      if (error.code === "23505") throw conflict("This account already belongs to an organisation");
       throw error;
     }
-    return ok({ salonId: data as string }, 201);
+    const created = data as { organisation_id: string; practice_id: string; location_id: string };
+    return ok({ organisationId: created.organisation_id, practiceId: created.practice_id, locationId: created.location_id }, 201);
   } catch (err) {
     return toErrorResponse(err);
   }

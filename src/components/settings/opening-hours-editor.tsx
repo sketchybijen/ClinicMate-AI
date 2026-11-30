@@ -2,7 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { DAYS, type OpeningHours } from "@/lib/validation/salon";
+import { DAYS, type OpeningHours } from "@/lib/validation/practice";
 
 const LABELS: Record<(typeof DAYS)[number], string> = {
   mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday",

@@ -3,7 +3,7 @@ import { formatMoney } from "./knowledge";
 import type { Knowledge } from "./types";
 
 /**
- * Which pieces of the salon's information an answer appears to have used. Shown in "Test your AI"
+ * Which pieces of the practice's information an answer appears to have used. Shown in "Test your AI"
  * so an owner can see whether a reply came from their knowledge. It is a transparent heuristic over
  * the reply text, not a record of the model's reasoning.
  */
@@ -21,7 +21,7 @@ export function usedSources(reply: string, k: Knowledge): UsedSource[] {
   const lower = reply.toLowerCase();
 
   for (const s of k.services) {
-    const priceMentioned = s.priceCents !== null && lower.includes(formatMoney(s.priceCents, k.salon.currency).toLowerCase());
+    const priceMentioned = s.priceCents !== null && lower.includes(formatMoney(s.priceCents, k.practice.currency).toLowerCase());
     if (lower.includes(s.name.toLowerCase()) && (priceMentioned || s.priceCents === null || lower.includes(s.name.toLowerCase()))) out.push({ kind: "service", label: s.name });
   }
   for (const f of k.faqs) if (quoted(reply, f.answer) || overlap(reply, f.answer) >= 0.7) out.push({ kind: "faq", label: f.question });
@@ -35,7 +35,7 @@ export function usedSources(reply: string, k: Knowledge): UsedSource[] {
   for (const [label, value] of policies) if (value && (quoted(reply, value) || overlap(reply, value) >= 0.7)) out.push({ kind: "policy", label });
 
   if (/opening hours are/i.test(reply)) out.push({ kind: "hours", label: "Opening hours" });
-  if (k.salon.address && lower.includes(k.salon.address.toLowerCase().slice(0, 12))) out.push({ kind: "address", label: "Address" });
+  if (k.practice.address && lower.includes(k.practice.address.toLowerCase().slice(0, 12))) out.push({ kind: "address", label: "Address" });
 
   const seen = new Set<string>();
   return out.filter((s) => { const key = `${s.kind}:${s.label}`; if (seen.has(key)) return false; seen.add(key); return true; });

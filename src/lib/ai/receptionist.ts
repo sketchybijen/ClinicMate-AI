@@ -10,15 +10,16 @@ import {
 import type { GeneratedReply, InboundContext, ReplyGenerator } from "@/lib/conversation/processor";
 
 /**
- * The receptionist: turns one inbound customer message into a validated decision.
+ * The receptionist: turns one inbound patient message into a validated decision.
  *
- *   1. Sensitive topics (complaint, refund request, allergy, person, change/cancel) are caught by
- *      deterministic rules and never reach the model. These hand over AND pause the AI.
+ *   1. Clinical, urgent and sensitive topics (symptoms, emergencies, clinical questions, complaint, refund
+ *      request, person, change/cancel) are caught by deterministic rules and never reach the model.
+ *      These hand over AND pause the AI.
  *   2. Otherwise the model is asked for a JSON answer, which is schema-validated. The model sees the
- *      recent conversation and the salon's PUBLISHED knowledge, retrieved for this question.
- *   3. Its reply is checked (no invented prices, no booking claims, no availability claims, no medical advice).
+ *      recent conversation and the practice's PUBLISHED knowledge, retrieved for this question.
+ *   3. Its reply is checked (no invented prices, no booking claims, no availability claims, no clinical advice).
  *   4. Appointment fields are re-validated by us (real service, real future date, sane time).
- *   5. If the information is genuinely not available, the customer gets an honest answer and the team
+ *   5. If the information is genuinely not available, the patient gets an honest answer and the team
  *      is asked to follow up WITHOUT pausing the AI. A merely unclear question gets a clarifying
  *      question, not a handover.
  *
@@ -26,11 +27,11 @@ import type { GeneratedReply, InboundContext, ReplyGenerator } from "@/lib/conve
  */
 export interface ReceptionistStore {
   /**
-   * Knowledge for ONE salon (published content only, unless `preview`), with FAQs and notes retrieved
-   * against `terms` (the customer's words plus synonyms, including recent context).
+   * Knowledge for ONE practice (published content only, unless `preview`), with FAQs and notes retrieved
+   * against `terms` (the patient's words plus synonyms, including recent context).
    */
-  loadKnowledge(salonId: string, terms: string[], options?: { preview?: boolean }): Promise<Knowledge>;
-  loadConversation(salonId: string, conversationId: string): Promise<{ collected: CollectedFields; history: ChatMessage[] }>;
+  loadKnowledge(practiceId: string, terms: string[], options?: { preview?: boolean }): Promise<Knowledge>;
+  loadConversation(practiceId: string, conversationId: string): Promise<{ collected: CollectedFields; history: ChatMessage[] }>;
 }
 
 export interface Decision {
@@ -44,7 +45,7 @@ const INTENT_TO_REASON: Partial<Record<Intent, HandoffReason>> = {
   human_request: "human_request", complaint: "complaint", change_or_cancel_request: "change_or_cancel",
 };
 const REASON_TO_INTENT: Partial<Record<HandoffReason, Intent>> = {
-  human_request: "human_request", complaint: "complaint", refund: "complaint", allergy_or_reaction: "complaint", change_or_cancel: "change_or_cancel_request",
+  human_request: "human_request", complaint: "complaint", refund: "complaint", clinical_concern: "unknown", urgent_clinical: "unknown", change_or_cancel: "change_or_cancel_request",
 };
 
 const cleanName = (s: string | null | undefined) => {
@@ -96,17 +97,17 @@ export interface DecideInput {
 
 export async function decide(input: DecideInput, provider: AiProvider): Promise<Decision> {
   const { knowledge: k, collected } = input;
-  const today = todayInTimezone(input.now, k.salon.timezone);
+  const today = todayInTimezone(input.now, k.practice.timezone);
   const baseMeta = { prompt_version: RECEPTIONIST_PROMPT.version, provider: provider.name, model: provider.model };
 
   // 1. Deterministic handover rules: no model involved.
   const rule = detectHandoff(input.message);
   if (rule) {
     const intent = REASON_TO_INTENT[rule.reason] ?? "unknown";
-    return handoffDecision(rule.reason, `Customer message matched: "${rule.matched}"`, { ...baseMeta, intent, rule: rule.reason, model_called: false }, intent);
+    return handoffDecision(rule.reason, `Patient message matched: "${rule.matched}"`, { ...baseMeta, intent, rule: rule.reason, model_called: false }, intent);
   }
 
-  // A failure inside the AI service is not the customer's fault and not a reason to silence the receptionist:
+  // A failure inside the AI service is not the patient's fault and not a reason to silence the receptionist:
   // send the holding message, tell staff why, but keep answering later questions.
   const fallback = (why: string): Decision => ({
     reply: FALLBACK_REPLY, intent: "unknown",
@@ -179,7 +180,7 @@ export async function decide(input: DecideInput, provider: AiProvider): Promise<
 /** Builds the reply generator the job processor calls for each inbound message. */
 export function createReceptionist(deps: { provider: AiProvider; store: ReceptionistStore; now?: () => Date }): ReplyGenerator {
   return async (ctx: InboundContext): Promise<GeneratedReply | null> => {
-    const { salonId, conversationId, body, type } = ctx.message;
+    const { practiceId, conversationId, body, type } = ctx.message;
 
     // Non-text messages (images, voice notes...) cannot be read: ask for text, do not guess.
     if (!body.trim() || (type !== "text" && type !== "button" && type !== "interactive")) {
@@ -190,10 +191,10 @@ export function createReceptionist(deps: { provider: AiProvider; store: Receptio
       };
     }
 
-    const convo = await deps.store.loadConversation(salonId, conversationId);
+    const convo = await deps.store.loadConversation(practiceId, conversationId);
     // Retrieval sees the recent conversation too, so a follow-up keeps its topic.
     const terms = retrievalTerms(convo.history, body);
-    const knowledge = await deps.store.loadKnowledge(salonId, terms);
+    const knowledge = await deps.store.loadKnowledge(practiceId, terms);
 
     const decision = await decide({ message: body, knowledge, collected: convo.collected, history: convo.history, now: (deps.now ?? (() => new Date()))() }, deps.provider);
     return { body: decision.reply, meta: { ...decision.meta, intent: decision.intent }, effects: decision.effects };

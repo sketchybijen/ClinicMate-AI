@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorText, formatWhen, type KnowledgeData } from "./api";
 
 /**
- * Draft and published state in one place. Customers are only ever answered from published
+ * Draft and published state in one place. Patients are only ever answered from published
  * information; this bar shows what is waiting, what would block publishing, and lets the owner
  * publish or discard everything in one step.
  */

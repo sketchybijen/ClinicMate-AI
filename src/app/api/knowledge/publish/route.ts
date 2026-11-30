@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError, conflict } from "@/lib/api/errors";
 import { ok, toErrorResponse } from "@/lib/api/response";
 import { loadKnowledgeState } from "@/lib/knowledge/state";
@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
  */
 export async function POST() {
   try {
-    const { supabase, salonId } = await requireSalonContext({ roles: ["owner", "admin"] });
-    const { effective, publish } = await loadKnowledgeState(supabase, salonId);
+    const { supabase, practiceId } = await requirePracticeContext({ permission: "knowledge.publish" });
+    const { effective, publish } = await loadKnowledgeState(supabase, practiceId);
     if (publish.pending.total === 0) throw conflict("There are no changes to publish.");
 
     const check = validateKnowledge(effective);
@@ -22,7 +22,7 @@ export async function POST() {
       throw new ApiError(422, "validation_error", "Fix these problems before publishing", check.errors.map((e) => ({ path: `${e.section}${e.id ? `.${e.id}` : ""}`, message: `${e.label}: ${e.message}` })));
     }
 
-    const { data, error } = await supabase.rpc("publish_knowledge", { p_salon_id: salonId });
+    const { data, error } = await supabase.rpc("publish_knowledge", { p_practice_id: practiceId });
     if (error) {
       if (error.code === "23514") throw new ApiError(422, "validation_error", "One of your changes is not allowed. Nothing was published.", [{ path: "publish", message: error.message }]);
       if (error.code === "42501") throw new ApiError(403, "forbidden", "Only the owner or an admin can publish.");

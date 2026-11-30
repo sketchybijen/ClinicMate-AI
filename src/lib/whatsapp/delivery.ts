@@ -17,7 +17,7 @@ import { isWithinServiceWindow } from "./window";
  */
 export interface DeliveryContext {
   id: string;
-  salonId: string;
+  practiceId: string;
   conversationId: string;
   body: string;
   status: string;
@@ -69,7 +69,7 @@ export async function deliverOutboundMessage(
   };
 
   if (ctx.optedOut) return fail("Customer has opted out of messages");
-  if (!ctx.account) return fail("WhatsApp is not connected for this salon");
+  if (!ctx.account) return fail("WhatsApp is not connected for this practice");
   if (!isWithinServiceWindow(ctx.lastInboundAt, now())) {
     return fail("Outside WhatsApp's 24-hour reply window. The customer must message first, or an approved template is needed.");
   }

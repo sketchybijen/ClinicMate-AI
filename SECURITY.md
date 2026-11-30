@@ -1,0 +1,80 @@
+# Security
+
+ClinicMate is designed for UK healthcare-adjacent data from the first line of code. **It must not process live patient data until the pilot-readiness checklist at the end of this file is complete** (in particular the DPIA in DATA_PROTECTION.md). Until then, development and tests use synthetic data only.
+
+## Principles
+
+1. **Tenant isolation in the database, not just the app.** PostgreSQL Row Level Security on every table, plus column-level grants, plus composite tenant-scoped foreign keys. Application checks exist for clear errors, never as the only control.
+2. **Never trust the client for tenancy.** `organisation_id`, `practice_id`, roles and permissions are derived server-side from the signed-in user's memberships. Request bodies and query strings are never used to choose a tenant; Zod schemas strip unknown keys (tested). The active-practice cookie is only honoured if the database says the user can reach that practice.
+3. **Least privilege.** `anon` has no table or function access. Browser sessions have column-level grants (no write to `practice_id`, no read of encrypted tokens). Server-only functions (`apply_ai_decision`, messaging, retention) are not executable by signed-in users. The service-role key is imported only in `server-only` modules.
+4. **The AI is untrusted.** It cannot read the database or send messages; it returns JSON that code validates, then deterministic rules (which can override it) decide what happens. Patient messages are treated as untrusted text (prompt-injection resistant by construction: replies are validated for booking claims, availability claims, prices and clinical advice after generation).
+5. **No clinical content in ordinary logs.** Application logs record ids, statuses and error classes, not message bodies or clinical text. Review again in Phase 8 before any live data.
+
+## Access control
+
+| Control | Where |
+|---|---|
+| Authentication | Supabase Auth (email + password); session refreshed in `src/proxy.ts` |
+| Practice context | `requirePracticeContext({ permission })` in `src/lib/api/auth.ts` |
+| Permission matrix | `roles`/`permissions`/`role_permissions` tables + `src/lib/auth/permissions.ts`; a test asserts they match |
+| RLS | `is_practice_member()`, `has_practice_permission()`; suspended members have no access |
+| Location access | `can_access_location()` (for location-scoped data: appointments and documents; patients are practice-wide) |
+| Team changes | `add_practice_member()` / `members.manage`; managers cannot edit their own membership; managers cannot be location-restricted; `organisation_owner` cannot be assigned as a practice role |
+| Webhooks | HMAC signature on the raw body, 1 MB cap, event dedupe |
+| Cron | `Authorization: Bearer $CRON_SECRET` |
+
+## Data protection controls in place
+
+- Credentials: WhatsApp tokens AES-256-GCM encrypted by the app; key in `WHATSAPP_TOKEN_ENCRYPTION_KEY`; browser sessions cannot read the column.
+- Encryption in transit (HTTPS via Vercel/Supabase) and at rest (Supabase-managed disk encryption).
+- Idempotent webhook and job handling (no double sends).
+- Retention: per-practice `data_retention_days` purge of old conversations (daily cron). Document retention policies: Phase 7.
+- Rate limiting on the AI test endpoint (in-memory per instance: adequate for one operator, not a distributed defence).
+
+## Known gaps (tracked, not hidden)
+
+| Gap | Severity | Plan |
+|---|---|---|
+| ~~No audit log~~ **Built in Phase 2**: immutable `audit_logs` (changes by trigger, reads and exports by `record_audit_event`). Remaining: retention policy for the log itself, an alerting/review routine, document access logs (Phase 7) | Medium | Review procedure before pilot |
+| ~~No consent ledger~~ **Built in Phase 2** (append-only, evidence required, imports can never grant, STOP honoured). Remaining: the single send-eligibility function and quiet hours/caps (Phase 5) | **High before any automated outbound messaging** | Phase 5 |
+| No DPIA, no supplier register sign-off, no tested backup/restore | **Blocker for live data** | DATA_PROTECTION.md; Supabase Pro + PITR before pilot |
+| Message bodies and (future) documents rely on provider encryption at rest; no application-level encryption | Accepted for MVP, revisit for documents | Phase 7 private storage + signed URLs |
+| In-memory rate limiter | Low | Revisit at pilot scale |
+| No MFA enforcement for staff accounts | Medium | Enable Supabase MFA and require for owners/managers before pilot |
+| No invitation email flow (members must already have an account) | Low (functional) | Phase 4 with Resend |
+| Real Meta and real OpenAI never exercised | Functional | Pilot with consenting synthetic contacts first |
+| Supabase `service_role` key compromise would bypass RLS | Inherent | Vercel encrypted env vars, rotation procedure below |
+| Patients are practice-wide: every role with `patients.view` sees every patient of the practice, whatever its location restriction (a deliberate decision; location filtering applies to appointments and documents) | Medium | Revisit if a practice needs site-level patient privacy |
+
+## Supplier security considerations
+
+Each supplier receives personal data and needs a data processing agreement, UK/EEA data location (or UK IDTA/Addendum), and a security review before live data. Detail and status: DATA_PROTECTION.md (supplier register). In short: Supabase (database/auth/storage; choose the London or EU region), Vercel (hosting; function region `lhr1`), OpenAI (**use API with zero-retention/no-training terms; do not send identifiers or clinical text that is not needed**), Meta WhatsApp Cloud API (message transport; Meta processes message content), Resend (email), Sentry (scrub PII; or leave off).
+
+## Backups and recovery
+
+- Supabase Pro daily backups with point-in-time recovery for the pilot. Free tier has no PITR: not acceptable for live data.
+- Restore drill (must be performed and recorded before the pilot): restore the latest backup into a scratch project, run `/api/health`, verify RLS tests against it.
+- Back up `WHATSAPP_TOKEN_ENCRYPTION_KEY` separately (password manager). Losing it means reconnecting WhatsApp, not data loss; losing the database without a backup is data loss.
+- Secret rotation: rotate `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `WHATSAPP_APP_SECRET`/tokens on any suspected exposure; re-encrypt tokens when rotating the encryption key.
+
+## Reporting and incident handling
+
+Any suspected personal-data breach must be assessed within 72 hours for ICO notification (UK GDPR Art. 33). Keep an incident log (what, when, who affected, actions). Template and contact list to be created with the DPIA.
+
+## Development hygiene
+
+- Synthetic data only in development and automated tests (see TESTING.md). Never paste real patient data, `.env.local` or credentials into any development tool or AI assistant.
+- `.env.local` is git-ignored; only `NEXT_PUBLIC_*` values reach the browser.
+- Run the full test suite, typecheck and lint before every merge; DB tests execute the real migrations.
+
+## Pilot-readiness checklist (security)
+
+- [ ] DPIA completed and signed off (DATA_PROTECTION.md)
+- [ ] Data processing agreements with each supplier; regions confirmed
+- [x] Audit log in place (Phase 2); [ ] review routine defined
+- [ ] Consent ledger and suppression checks in place (Phases 2, 5)
+- [ ] Supabase Pro, PITR on, restore drill recorded
+- [ ] MFA required for owners and managers
+- [ ] Penetration-style review of RLS and API (Phase 8), including a second reviewer
+- [ ] Log review: no message bodies or clinical text in logs
+- [ ] Incident response procedure written and rehearsed

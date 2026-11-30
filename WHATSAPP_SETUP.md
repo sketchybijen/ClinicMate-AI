@@ -6,7 +6,7 @@ ClinicMate uses only the official **WhatsApp Business Platform Cloud API**. No W
 
 | Part | Status |
 |---|---|
-| Signature check, verify-token handshake, payload parsing, dedupe, routing to the right salon, retries, 24-hour window, opt-out and pause rules | **Automated tests pass** (fixtures follow Meta's documented payload shapes) |
+| Signature check, verify-token handshake, payload parsing, dedupe, routing to the right practice, retries, 24-hour window, opt-out and pause rules | **Automated tests pass** (fixtures follow Meta's documented payload shapes) |
 | Same code over real HTTP with a signed simulated webhook, against a real Supabase project | **Verified** for signature rejection, verify-token handshake, service-role access and cron auth |
 | Full receive path writing messages to a real database | **Verified** with a signed simulated webhook against your real Supabase project (message stored, customer and conversation created). The AI reply path needs migrations 7 and 8 applied |
 | Anything involving **Meta itself** (real inbound messages, real sends, delivery receipts, credential check) | **Not verified. No Meta credentials have been used.** `WHATSAPP_MODE=mock` simulates sends |
@@ -24,7 +24,7 @@ Details of Meta's console change often. Treat button names below as approximate.
 
 Requires migrations 1-8 applied in Supabase (see BUILD_PLAN.md), `WHATSAPP_MODE=mock`, and `WHATSAPP_APP_SECRET` and `WHATSAPP_TOKEN_ENCRYPTION_KEY` set. `npm run check:env` tells you what is missing.
 
-1. Run `npm run dev`, sign in as the owner, finish onboarding. Your salon needs services and FAQs for the receptionist to answer from. There is no screen for them yet, so the Simulator offers a **Load sample salon information** button (sample services, FAQs, policies and opening hours). It only loads into a salon that has none, and never overwrites real information. Edit or delete the rows in Supabase's table editor.
+1. Run `npm run dev`, sign in as the owner, finish onboarding. Your practice needs services and FAQs for the receptionist to answer from. There is no screen for them yet, so the Simulator offers a **Load sample practice information** button (sample services, FAQs, policies and opening hours). It only loads into a practice that has none, and never overwrites real information. Edit or delete the rows in Supabase's table editor.
 2. Open **Simulator** in the sidebar. It appears only in mock mode.
 3. Chat as a test customer, or use the scenario buttons: price and FAQ questions, booking, complaint, refund, allergy, "speak to a person", cancel. The side panel shows the AI state, handovers and appointment requests.
 4. Each message goes through a correctly signed fake webhook into the real webhook code, then the job queue, the AI, and the saved reply. The reply is "sent" only to a mock WhatsApp provider and is labelled simulated.
@@ -50,19 +50,19 @@ Until you have done steps 1-8, treat the real WhatsApp path as untested.
 Nothing below has been done; each needs something only you can supply.
 
 1. **Get Meta Developer access** (your pending step). Create the app and add the WhatsApp product.
-2. **Collect credentials** from Meta: Phone number ID, WhatsApp Business Account ID, access token (temporary for the test number, permanent system-user token for a real salon), and the App Secret.
+2. **Collect credentials** from Meta: Phone number ID, WhatsApp Business Account ID, access token (temporary for the test number, permanent system-user token for a real practice), and the App Secret.
 3. **Set server variables** (`.env.local` locally; Vercel for production): `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (any random string, already generated locally), `WHATSAPP_TOKEN_ENCRYPTION_KEY` (already generated locally; keep a backup), `CRON_SECRET`, then `WHATSAPP_MODE=live`.
 4. **Expose the app over HTTPS** (a tunnel for local testing, or deploy to Vercel).
 5. **Point Meta's webhook** at `https://<host>/api/webhooks/whatsapp` with your verify token; subscribe to `messages`.
 6. **Connect the number** from Settings (owner or admin). Live mode verifies it with Meta before showing "Connected".
 7. **Test both directions** with your own phone against Meta's test number: inbound message, AI reply, delivery receipts.
 8. **For the AI**: set `OPENAI_API_KEY` and `AI_MODE=live`, confirm `OPENAI_MODEL`, and re-run the simulator scenarios with the real model. Do this before real customers.
-9. **For a real salon**: business verification, permanent token, number migration or registration, display name approval, payment method (see below).
+9. **For a real practice**: business verification, permanent token, number migration or registration, display name approval, payment method (see below).
 10. **Tell customers** how their messages are handled (privacy notice) and sign OpenAI's data processing terms.
 11. **Optional one-click connect**: the Tech Provider steps in the next section.
 
 
-## One-click connect for salon owners (Meta Embedded Signup)
+## One-click connect for practice owners (Meta Embedded Signup)
 
 Instead of copying IDs and tokens, an owner clicks **Connect WhatsApp with Facebook** in Settings, completes a Meta pop-up, and ClinicMate does the rest: exchanges the one-time code for a token, checks the number belongs to them, subscribes your app to their WhatsApp account so messages reach your webhook, registers the number, and saves everything encrypted. The manual form stays available under "Enter details manually instead".
 
@@ -73,19 +73,19 @@ What you must set up on Meta's side (this is the long part, usually days to week
 2. Become a **Tech Provider**: complete business verification, request advanced access for `whatsapp_business_management` and `whatsapp_business_messaging` through app review, and accept the Tech Provider terms.
 3. Create an **Embedded Signup configuration** (in Facebook Login for Business) and note its **Configuration ID**.
 4. Add your site's domain to the app's allowed domains and enable JavaScript SDK login for it.
-5. Configure the app-level webhook once: callback `https://<your-domain>/api/webhooks/whatsapp`, your verify token, field `messages`. Every connected salon's messages arrive on this one webhook and are routed by phone number id.
+5. Configure the app-level webhook once: callback `https://<your-domain>/api/webhooks/whatsapp`, your verify token, field `messages`. Every connected practice's messages arrive on this one webhook and are routed by phone number id.
 6. In your server settings set `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `WHATSAPP_APP_SECRET` (same app's secret) and `WHATSAPP_MODE=live`. The button only appears when all of these are present.
 
 Database: run migration 6 (`20261127000006_embedded_signup.sql`) before using it. It adds an encrypted storage column for the registration PIN ClinicMate sets when registering a number (Meta needs it again if the number is ever re-registered) and a column recording how each number was connected.
 
-Security notes: the phone number id and account id come from the browser and are not trusted. The server proves the token from the code can read that number before saving anything, so a user cannot claim a number their Facebook login cannot reach. A number can belong to one salon only.
+Security notes: the phone number id and account id come from the browser and are not trusted. The server proves the token from the code can read that number before saving anything, so a user cannot claim a number their Facebook login cannot reach. A number can belong to one practice only.
 
 Open questions to confirm with real Meta: whether registration with a PIN is needed or accepted for every number type (a failure there is recorded as a note and does not block the connection), and exactly which pop-up events your configuration emits.
 
-## Going live with a real salon number
+## Going live with a real practice number
 
 1. Create or use a Meta Business Portfolio and complete **business verification** (can take days).
-2. Add the salon's phone number to the WhatsApp Business Account. A number registered in the consumer WhatsApp or WhatsApp Business app must be migrated, which signs that phone out of the app. Plan this with the salon.
+2. Add the practice's phone number to the WhatsApp Business Account. A number registered in the consumer WhatsApp or WhatsApp Business app must be migrated, which signs that phone out of the app. Plan this with the practice.
 3. Create a **System User** in Business Settings, give it access to the app and the WhatsApp account, and generate a **permanent token** with `whatsapp_business_messaging` and `whatsapp_business_management`. Use this, not the 24-hour token.
 4. Add a payment method to the WhatsApp Business Account (Meta bills per message category).
 5. Complete display-name approval.
@@ -95,9 +95,9 @@ Open questions to confirm with real Meta: whether registration with a PIN is nee
 
 - **24-hour window.** Free-form replies are allowed only within 24 hours of the customer's last message. The reply API returns `409 window_closed` before queueing, and the delivery step re-checks. Outside the window only approved templates work; template sending is not in the MVP.
 - **Opt-out.** Opted-out customers get no automatic or manual messages. (Detecting a customer's "STOP" message automatically is built in Phase 6; the database flag and the send-time checks already exist.)
-- **Pause and AI off.** Paused conversations, or salons with AI switched off, get no automatic reply.
+- **Pause and AI off.** Paused conversations, or practices with AI switched off, get no automatic reply.
 - **One reply per message.** A unique database rule stops a retried job from answering the same message twice.
-- **Unknown numbers.** A correctly signed event for a number not connected to any salon is acknowledged and discarded.
+- **Unknown numbers.** A correctly signed event for a number not connected to any practice is acknowledged and discarded.
 
 ## Retries and failure behaviour
 

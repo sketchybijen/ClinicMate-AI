@@ -23,8 +23,8 @@ export class MockAiProvider implements AiProvider {
   async generate(req: AiRequest): Promise<AiResponse> { return respond(req); }
 }
 
-/** Words that appear in many service names or in the salon's own name, so they never identify one service. */
-const GENERIC = new Set([...TOPIC_WORDS, "nail", "set", "full", "treatment", "service", "beauty", "salon", "studio", "welcome", "glow"]);
+/** Words that appear in many service names or in the practice's own name, so they never identify one service. */
+const GENERIC = new Set([...TOPIC_WORDS, "treatment", "service", "dental", "dentist", "practice", "clinic", "care", "welcome", "appointment"]);
 
 const NEXT_STEP = " Would you like to request an appointment?";
 
@@ -33,7 +33,7 @@ const NEXT_STEP = " Would you like to request an appointment?";
 // ---------------------------------------------------------------------------
 const asRankable = (s: ServiceInfo): Rankable => ({ id: s.id, name: s.name, keywords: s.keywords, category: s.category, extra: `${s.description ?? ""} ${s.additionalInfo ?? ""}` });
 
-/** Services the text clearly refers to: every service tied for the best score (so "lash extensions" lists all of them). */
+/** Services the text clearly refers to: every service tied for the best score (so "check-up" lists every kind of check-up). */
 export function matchServices(text: string, services: ServiceInfo[]): ServiceInfo[] {
   const byId = new Map(services.map((s) => [s.id, s]));
   const ranked = rank(services.map(asRankable), text, GENERIC);
@@ -122,7 +122,7 @@ function answer(intent: AiResponse["intent"], reply: string): AiResponse {
   return { intent, reply, action: "none", fields: { ...EMPTY_FIELDS }, handoff_required: false, handoff_reason: null };
 }
 
-/** The salon has not told us the answer: say so, offer next steps, ask the team to follow up. */
+/** The practice has not told us the answer: say so, offer next steps, ask the team to follow up. */
 const unavailable = (): AiResponse => ({
   intent: "unknown", reply: NO_INFORMATION_REPLY, action: "handoff", fields: { ...EMPTY_FIELDS }, handoff_required: true, handoff_reason: "low_confidence",
 });
@@ -147,7 +147,7 @@ const describe = (s: ServiceInfo, currency: string) => {
   return `${s.name}${s.description ? `: ${s.description}` : ""}${s.additionalInfo ? ` ${s.additionalInfo}` : ""}${price ? ` It's ${price}.` : ""}`.trim();
 };
 
-/** Answers from the salon's FAQs and notes, matching on meaning (synonyms + the owner's keywords). Quotes the answer verbatim. */
+/** Answers from the practice's FAQs and notes, matching on meaning (synonyms + the practice's keywords). Quotes the answer verbatim. */
 function knowledgeAnswer(text: string, k: Knowledge, ignore: Set<string> = new Set(["booking"])): string | null {
   const items: (Rankable & { answer: string })[] = [
     ...k.faqs.map((f, i) => ({ id: `f${i}`, name: f.question, keywords: f.keywords, extra: "", answer: f.answer })),
@@ -161,7 +161,7 @@ function knowledgeAnswer(text: string, k: Knowledge, ignore: Set<string> = new S
 function informationAnswer(req: AiRequest, text: string): AiResponse | null {
   const k = req.knowledge;
   const st = k.settings;
-  const currency = k.salon.currency;
+  const currency = k.practice.currency;
   const lower = text.toLowerCase();
   const history = req.messages;
 
@@ -171,16 +171,18 @@ function informationAnswer(req: AiRequest, text: string): AiResponse | null {
   const asksOffer = !wantsOverview && !/^\s*(what|which)\b/.test(lower) && /\b(do you|can you|are you able to|will you)\s+(offer|do|have|provide|stock)\b/.test(lower);
   const mentioned = matchServices(text, k.services);
 
-  // Short follow-ups inherit the earlier question's topic: "What about infills?" after a price question is a price question.
+  // Short follow-ups inherit the earlier question's topic: "What about the hygienist?" after a price question is a price question.
   // Only genuine follow-ups inherit: pronouns, "what about X", "and X", or a bare service name. A short but
-  // self-contained question ("how long do gel nails last?") keeps its own meaning.
+  // self-contained question ("how long does a hygienist appointment take?") keeps its own meaning.
   const isFollowUp = isRef || /^\s*(and|also|what about|how about)\b/i.test(text) || (mentioned.length > 0 && canonicalTokens(text).length <= 3);
   if (!tp.size && isFollowUp && !asksOffer) {
     const earlierUser = history.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content).reverse();
     for (const t of earlierUser) { const inherited = topics(t); if (inherited.size) { tp = inherited; break; } }
   }
 
-  const target = mentioned.length ? mentioned : (isRef || tp.has("price") || asksOffer ? topicServices(history, k.services) : []);
+  // "Do you offer that?" points at the earlier topic; "Do you offer finance?" asks about something specific and must not inherit it.
+  const hasSpecificTerms = canonicalTokens(text).some((t) => !GENERIC.has(t) && !TOPIC_WORDS.has(t));
+  const target = mentioned.length ? mentioned : (isRef || tp.has("price") || (asksOffer && !hasSpecificTerms) ? topicServices(history, k.services) : []);
 
   // --- prices ---------------------------------------------------------------
   if (tp.has("price")) {
@@ -202,14 +204,14 @@ function informationAnswer(req: AiRequest, text: string): AiResponse | null {
     return fromNotes ? answer("policy_question", fromNotes) : unavailable();
   }
 
-  // --- salon topics, answered from the salon's own fields --------------------
+  // --- practice topics, answered from the practice's own fields --------------------
   const fromField = (value: string | null | undefined, intent: AiResponse["intent"]) => (value ? answer(intent, value) : null);
   if (tp.has("hours")) {
-    const hours = formatOpeningHours(k.salon.openingHours);
+    const hours = formatOpeningHours(k.practice.openingHours);
     if (hours) return answer("opening_hours", `Our opening hours are: ${hours}.`);
   }
   if (tp.has("parking")) { const r = fromField(st.parkingDirections, "location") ?? (knowledgeAnswer(text, k) ? answer("location", knowledgeAnswer(text, k)!) : null); if (r) return r; }
-  if (tp.has("location")) { if (k.salon.address) return answer("location", `We're at ${k.salon.address}.${st.parkingDirections ? ` ${st.parkingDirections}` : ""}`); }
+  if (tp.has("location")) { if (k.practice.address) return answer("location", `We're at ${k.practice.address}.${st.parkingDirections ? ` ${st.parkingDirections}` : ""}`); }
   if (tp.has("payment")) { const r = fromField(st.paymentMethods, "policy_question") ?? (knowledgeAnswer(text, k) ? answer("policy_question", knowledgeAnswer(text, k)!) : null); if (r) return r; }
   if (tp.has("deposit")) { const r = fromField(st.depositPolicy, "policy_question"); if (r) return r; }
   if (tp.has("late")) { const r = fromField(st.lateArrivalPolicy, "policy_question"); if (r) return r; }
@@ -226,7 +228,7 @@ function informationAnswer(req: AiRequest, text: string): AiResponse | null {
     return answer("policy_question", `I don't have any special offers listed at the moment. I can share our prices if that helps.`);
   }
 
-  // --- the owner's FAQs and notes, matched by meaning ------------------------
+  // --- the practice's FAQs and notes, matched by meaning ------------------------
   const fromKnowledge = knowledgeAnswer(text, k);
   if (fromKnowledge) return answer("policy_question", fromKnowledge);
 
@@ -268,10 +270,10 @@ function respond(req: AiRequest): AiResponse {
 
   // 2. Greeting (the whole message is just a greeting).
   if (/^\s*(hi|hello|hey|hiya|hi there|hello there|good (morning|afternoon|evening))\b[\s!.,]*$/i.test(text)) {
-    return answer("greeting", k.settings.greetingMessage ?? `Hi! Welcome to ${k.salon.name}. How can I help you today?`);
+    return answer("greeting", k.settings.greetingMessage ?? `Hi! Welcome to ${k.practice.name}. How can I help you today?`);
   }
 
-  // 3. Questions: answer from the salon's information, using the conversation for context.
+  // 3. Questions: answer from the practice's information, using the conversation for context.
   const info = informationAnswer(req, text);
   if (info) return info;
 
@@ -283,7 +285,7 @@ function respond(req: AiRequest): AiResponse {
     return clarify("Could you tell me a little more about what you'd like to know? I can help with prices, opening hours, our services or an appointment request.");
   }
 
-  // 6. A clear question the salon's information does not cover.
+  // 6. A clear question the practice's information does not cover.
   return unavailable();
 }
 

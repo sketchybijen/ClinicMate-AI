@@ -7,7 +7,7 @@ import type { AiProvider } from "./types";
  * plus OPENAI_API_KEY; no code changes.
  *
  * In live mode a missing key does NOT silently fall back to the mock (that would answer real
- * customers with a pretend AI). It returns a provider that always fails, which the receptionist
+ * patients with a pretend AI). It returns a provider that always fails, which the receptionist
  * turns into a safe holding message plus a handover, with the reason visible to staff.
  */
 export type AiMode = "live" | "mock";

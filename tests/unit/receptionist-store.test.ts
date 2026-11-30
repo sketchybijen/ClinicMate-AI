@@ -24,13 +24,15 @@ function fakeDb(tables: Record<string, unknown>, rpcResults: Record<string, unkn
 }
 
 const base = () => ({
-  salons: { name: "Glow", category: "nails", address_line1: "1 High St", address_line2: null, city: "Leeds", postcode: "LS1 4AB", phone: null, email: null, website: null, timezone: "Europe/London", currency: "GBP", opening_hours: {} },
-  salon_settings: {
+  practices: { name: "Elm Street Dental", timezone: "Europe/London", currency: "GBP" },
+  // Address, contact details and opening hours come from the practice's primary location.
+  locations: { address_line1: "1 High St", address_line2: null, city: "Leeds", postcode: "LS1 4AB", phone: null, email: null, website: null, opening_hours: {} },
+  practice_settings: {
     greeting_message: null, cancellation_policy: "Live cancellation policy", deposit_policy: null, booking_instructions: null, late_arrival_policy: null, refund_policy: null,
     payment_methods: null, appointment_preparation: null, parking_directions: null, draft: null,
   },
   services: [
-    { id: "s1", name: "Lash Lift", category: null, description: null, price_cents: 4500, price_is_from: false, duration_minutes: 60, additional_info: null, keywords: null, is_active: true, sort_order: 0, status: "published", draft: null },
+    { id: "s1", name: "Routine Check-up", category: null, description: null, price_cents: 5500, price_is_from: false, duration_minutes: 60, additional_info: null, keywords: null, is_active: true, sort_order: 0, status: "published", draft: null },
     { id: "s2", name: "Brand New Service", category: null, description: null, price_cents: 100, price_is_from: false, duration_minutes: 30, additional_info: null, keywords: null, is_active: true, sort_order: 1, status: "draft", draft: null },
     { id: "s3", name: "Switched Off", category: null, description: null, price_cents: 200, price_is_from: false, duration_minutes: 30, additional_info: null, keywords: null, is_active: false, sort_order: 2, status: "published", draft: null },
   ],
@@ -46,51 +48,51 @@ const base = () => ({
 });
 
 describe("receptionist knowledge loader (production code)", () => {
-  it("gives customers PUBLISHED knowledge only: no drafts, no pending edits, nothing switched off or expired", async () => {
+  it("gives patients PUBLISHED knowledge only: no drafts, no pending edits, nothing switched off or expired", async () => {
     const { db, rpc } = fakeDb(base(), { search_knowledge: [{ kind: "faq", id: "f1" }] });
-    const k = await createReceptionistStore(db).loadKnowledge("salon-1", ["lash"]);
-    expect(k.services.map((s) => s.name)).toEqual(["Lash Lift"]);
+    const k = await createReceptionistStore(db).loadKnowledge("practice-1", ["checkup"]);
+    expect(k.services.map((s) => s.name)).toEqual(["Routine Check-up"]);
     expect(k.faqs).toEqual([{ question: "Walk-ins?", answer: "Published answer", keywords: null }]);   // the live answer, not the pending edit
     expect(k.entries?.map((e) => e.title)).toEqual(["Live offer"]);
-    expect(rpc).toHaveBeenCalledWith("search_knowledge", { p_salon_id: "salon-1", p_terms: ["lash"], p_limit: 6 });
+    expect(rpc).toHaveBeenCalledWith("search_knowledge", { p_practice_id: "practice-1", p_terms: ["checkup"], p_limit: 6 });
   });
 
-  it("filters every query by the salon id it was given", async () => {
+  it("filters every query by the practice id it was given", async () => {
     const { db, calls } = fakeDb(base(), { search_knowledge: [] });
-    await createReceptionistStore(db).loadKnowledge("salon-A", ["x"]);
-    for (const c of calls) expect(c.filters.salon_id ?? c.filters.id).toBe("salon-A");
-    expect(calls.map((c) => c.table).sort()).toEqual(["faqs", "knowledge_entries", "salon_settings", "salons", "services"]);
+    await createReceptionistStore(db).loadKnowledge("practice-A", ["x"]);
+    for (const c of calls) expect(c.filters.practice_id ?? c.filters.id).toBe("practice-A");
+    expect(calls.map((c) => c.table).sort()).toEqual(["faqs", "knowledge_entries", "locations", "practice_settings", "practices", "services"]);
   });
 
   it("preview (owner testing) applies pending edits and includes drafts, still excluding switched-off and expired items", async () => {
     const data = base();
-    data.salon_settings.draft = { policies: { cancellation_policy: "Edited cancellation policy" }, business: { name: "Glow Studio", parking_directions: "Mill Lane" } } as never;
+    data.practice_settings.draft = { policies: { cancellation_policy: "Edited cancellation policy" }, business: { name: "Elm Street Dental Care", parking_directions: "Mill Lane" } } as never;
     const { db, rpc } = fakeDb(data);
-    const k = await createReceptionistStore(db).loadKnowledge("salon-1", ["walk", "ins"], { preview: true });
-    expect(k.services.map((s) => s.name).sort()).toEqual(["Brand New Service", "Lash Lift"]);
+    const k = await createReceptionistStore(db).loadKnowledge("practice-1", ["walk", "ins"], { preview: true });
+    expect(k.services.map((s) => s.name).sort()).toEqual(["Brand New Service", "Routine Check-up"]);
     expect(k.faqs.find((f) => f.question === "Walk-ins?")?.answer).toBe("Edited, unpublished answer");
     expect(k.faqs.map((f) => f.question)).toContain("Draft question?");
     expect(k.entries?.map((e) => e.title).sort()).toEqual(["Draft offer", "Live offer"]);
-    expect(k.salon.name).toBe("Glow Studio");
+    expect(k.practice.name).toBe("Elm Street Dental Care");
     expect(k.settings.cancellationPolicy).toBe("Edited cancellation policy");
     expect(k.settings.parkingDirections).toBe("Mill Lane");
     expect(rpc).not.toHaveBeenCalled();     // preview ranks in memory; it does not use the published-only search
   });
 
-  it("uses the LIVE policies and business details for customers even when a draft exists", async () => {
+  it("uses the LIVE policies and business details for patients even when a draft exists", async () => {
     const data = base();
-    data.salon_settings.draft = { policies: { cancellation_policy: "Edited cancellation policy" }, business: { name: "Glow Studio" } } as never;
+    data.practice_settings.draft = { policies: { cancellation_policy: "Edited cancellation policy" }, business: { name: "Elm Street Dental Care" } } as never;
     const { db } = fakeDb(data, { search_knowledge: [] });
-    const k = await createReceptionistStore(db).loadKnowledge("salon-1", []);
+    const k = await createReceptionistStore(db).loadKnowledge("practice-1", []);
     expect(k.settings.cancellationPolicy).toBe("Live cancellation policy");
-    expect(k.salon.name).toBe("Glow");
+    expect(k.practice.name).toBe("Elm Street Dental");
   });
 
-  it("puts the best full-text matches first and tops up with the salon's other FAQs", async () => {
+  it("puts the best full-text matches first and tops up with the practice's other FAQs", async () => {
     const data = base();
     data.faqs = [1, 2, 3, 4].map((n) => ({ id: `f${n}`, question: `Q${n}`, answer: `A${n}`, keywords: null, is_active: true, sort_order: n, status: "published", draft: null }));
     const { db } = fakeDb(data, { search_knowledge: [{ kind: "faq", id: "f3" }, { kind: "faq", id: "f4" }] });
-    const k = await createReceptionistStore(db).loadKnowledge("salon-1", ["q"]);
+    const k = await createReceptionistStore(db).loadKnowledge("practice-1", ["q"]);
     expect(k.faqs.map((f) => f.question)).toEqual(["Q3", "Q4", "Q1", "Q2"]);
   });
 });
@@ -99,7 +101,7 @@ describe("applying an AI decision", () => {
   it("tells the database whether the handover should pause the AI", async () => {
     const { db, rpc } = fakeDb({}, { apply_ai_decision: { duplicate: false, job_id: "j1" } });
     const store = createProcessorStore(db);
-    const input = { salonId: "s", conversationId: "c", inReplyTo: "m", body: "hi" };
+    const input = { practiceId: "s", conversationId: "c", inReplyTo: "m", body: "hi" };
     await store.queueAiReply({ ...input, effects: { collectedFields: null, appointment: null, handoff: { reason: "complaint", details: "d", pauseAi: true } } });
     await store.queueAiReply({ ...input, effects: { collectedFields: null, appointment: null, handoff: { reason: "low_confidence", details: "d", pauseAi: false } } });
     await store.queueAiReply({ ...input });

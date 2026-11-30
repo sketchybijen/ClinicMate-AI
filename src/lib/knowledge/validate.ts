@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { businessFields, entryFields, faqFields, serviceFields } from "@/lib/validation/knowledge";
-import { openingHoursSchema } from "@/lib/validation/salon";
+import { openingHoursSchema } from "@/lib/validation/practice";
 
 /**
  * Pre-publish checks. Errors BLOCK publishing; warnings are shown but do not.
@@ -24,11 +24,11 @@ export function validateKnowledge(k: EffectiveKnowledge, today: string = new Dat
 
   // Business information
   const b = k.business;
-  if (!b.name?.trim()) add("error", "business", "Salon name", "Enter the salon name.");
+  if (!b.name?.trim()) add("error", "business", "Practice name", "Enter the practice name.");
   const hours = openingHoursSchema.safeParse(b.opening_hours ?? {});
   if (!hours.success) add("error", "business", "Opening hours", hours.error.issues[0]?.message ?? "Opening hours are not valid.");
   else if (Object.keys(hours.data).length === 0) add("warning", "business", "Opening hours", "No opening hours are set, so the AI cannot answer questions about them.");
-  if (!b.address_line1 || !b.city || !b.postcode) add("warning", "business", "Address", "The address is incomplete, so the AI cannot tell customers where you are.");
+  if (!b.address_line1 || !b.city || !b.postcode) add("warning", "business", "Address", "The address is incomplete, so the AI cannot tell patients where you are.");
   if (b.email) { const r = businessFields.shape.email.safeParse(b.email); if (!r.success) add("error", "business", "Email", fieldMessages(r.error)[0]); }
 
   // Services
@@ -38,9 +38,9 @@ export function validateKnowledge(k: EffectiveKnowledge, today: string = new Dat
   for (const s of k.services) {
     const r = serviceFields.safeParse({ name: s.name, category: s.category ?? "", description: s.description ?? "", priceCents: s.price_cents, priceIsFrom: s.price_is_from, durationMinutes: s.duration_minutes, additionalInfo: s.additional_info ?? "", keywords: s.keywords ?? "", isActive: s.is_active, sortOrder: s.sort_order });
     if (!r.success) for (const m of fieldMessages(r.error)) add("error", "service", s.name || "Service", m, s.id);
-    if (s.is_active && s.price_cents === null) add("warning", "service", s.name, "No price is listed. The AI will tell customers it does not have a price.", s.id);
+    if (s.is_active && s.price_cents === null) add("warning", "service", s.name, "No price is listed. The AI will tell patients it does not have a price.", s.id);
     const key = s.name.trim().toLowerCase();
-    if (s.is_active && key) { if (seen.has(key)) add("warning", "service", s.name, "Another active service has the same name, which can confuse customers and the AI.", s.id); seen.set(key, s.id); }
+    if (s.is_active && key) { if (seen.has(key)) add("warning", "service", s.name, "Another active service has the same name, which can confuse patients and the AI.", s.id); seen.set(key, s.id); }
   }
 
   // FAQs

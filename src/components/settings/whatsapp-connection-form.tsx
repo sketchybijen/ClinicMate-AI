@@ -14,7 +14,7 @@ interface Props {
   defaultWabaId?: string;
 }
 
-/** Connect or replace the salon's WhatsApp number. The token is sent once and never shown again. */
+/** Connect or replace the practice's WhatsApp number. The token is sent once and never shown again. */
 export function WhatsAppConnectionForm({ mode, hasExisting, defaultPhoneNumberId = "", defaultWabaId = "" }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);

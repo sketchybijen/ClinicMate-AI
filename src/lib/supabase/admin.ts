@@ -9,7 +9,7 @@ let cached: SupabaseClient | null = null;
  *
  * Only use it for work the customer (not a logged-in user) triggers: the WhatsApp
  * webhook, the job worker, cron routes. Every query made with it must filter by an
- * explicit, server-derived salon_id. The `server-only` import makes the build fail
+ * explicit, server-derived practice_id. The `server-only` import makes the build fail
  * if this module is ever pulled into client code.
  */
 export function createSupabaseAdminClient(): SupabaseClient {

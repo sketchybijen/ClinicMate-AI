@@ -7,15 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OpeningHoursEditor } from "./opening-hours-editor";
-import type { OpeningHours } from "@/lib/validation/salon";
-
-const CATEGORIES = [
-  { value: "nails", label: "Nail salon" },
-  { value: "lashes_brows", label: "Lash & brow studio" },
-  { value: "hair", label: "Hair salon" },
-  { value: "beauty", label: "Beauty salon" },
-  { value: "other", label: "Other" },
-];
+import type { OpeningHours } from "@/lib/validation/practice";
 
 const DEFAULT_HOURS: OpeningHours = {
   mon: { open: "09:00", close: "17:30" }, tue: { open: "09:00", close: "17:30" },
@@ -35,12 +27,12 @@ export function OnboardingForm({ defaultOwnerName }: { defaultOwnerName: string 
     setLoading(true);
     setErrors([]);
     const f = new FormData(e.currentTarget);
-    const res = await fetch("/api/onboarding/salon", {
+    const res = await fetch("/api/onboarding/practice", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: f.get("name"),
-        category: f.get("category"),
+        organisationName: f.get("organisationName"),
+        practiceName: f.get("practiceName"),
         addressLine1: f.get("addressLine1"),
         addressLine2: f.get("addressLine2"),
         city: f.get("city"),
@@ -51,7 +43,7 @@ export function OnboardingForm({ defaultOwnerName }: { defaultOwnerName: string 
       }),
     });
     if (res.ok) {
-      toast.success("Your salon is set up");
+      toast.success("Your practice is set up");
       router.push("/dashboard");
       router.refresh();
       return;
@@ -73,20 +65,17 @@ export function OnboardingForm({ defaultOwnerName }: { defaultOwnerName: string 
       </section>
 
       <section className="space-y-4">
-        <h2 className="font-semibold">Your salon</h2>
+        <h2 className="font-semibold">Your practice</h2>
         <div className="space-y-2">
-          <Label htmlFor="name">Salon name</Label>
-          <Input id="name" name="name" required />
+          <Label htmlFor="practiceName">Practice name</Label>
+          <Input id="practiceName" name="practiceName" required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="category">Business category</Label>
-          <select
-            id="category" name="category" defaultValue="beauty"
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
+          <Label htmlFor="organisationName">Group or company name (optional)</Label>
+          <Input id="organisationName" name="organisationName" placeholder="Leave blank if this is a single, independent practice" />
+          <p className="text-xs text-muted-foreground">You can add more practices and locations to your group later.</p>
         </div>
+        <h3 className="pt-2 text-sm font-medium text-muted-foreground">First location</h3>
         <div className="space-y-2">
           <Label htmlFor="addressLine1">Address line 1</Label>
           <Input id="addressLine1" name="addressLine1" autoComplete="address-line1" required />
@@ -119,7 +108,7 @@ export function OnboardingForm({ defaultOwnerName }: { defaultOwnerName: string 
       <section className="rounded-xl border bg-muted/40 p-4">
         <h2 className="font-semibold">WhatsApp connection</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Not connected yet. You&apos;ll connect your WhatsApp Business number from Settings once your salon details are saved.
+          Not connected yet. You&apos;ll connect your WhatsApp Business number from Settings once your practice details are saved.
         </p>
       </section>
 

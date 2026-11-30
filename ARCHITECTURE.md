@@ -1,70 +1,110 @@
 # ClinicMate AI — Architecture
 
-One Next.js application on Vercel, one Supabase project. No other servers.
+ClinicMate AI is a **dental practice operating platform** for UK independent private practices and small private groups (about 1–10 locations). It connects patient relationships, communications, appointment coordination, practice knowledge, follow-up automation and patient documents. It is **not** a clinical record system and does not replace a practice management system (PMS) or radiology software.
+
+One Next.js application on Vercel, one Supabase project. A **modular monolith**: no microservices, no separate workers, no Redis, no vector database.
 
 ```
-Customer ──WhatsApp──> Meta Cloud API ──webhook──> POST /api/webhooks/whatsapp
-                                                      │ verify signature, dedupe,
-                                                      │ store message, insert job, 200 OK
-                                                      ▼
-                                           jobs table ──after()/cron──> worker
-                                                                          │
-                       ┌──────────────────────────────────────────────────┤
-                       ▼                                                  ▼
-              lib/ai (OpenAI, JSON output)                    lib/whatsapp (send, 24h window)
-                       │ validated by app code only
-                       ▼
-              lib/handoff, lib/appointments  ──> Supabase Postgres (RLS)
-                                                      ▲
-Salon staff ──browser──> Next.js dashboard + /api/* ──┘ (user session, RLS enforced)
+Patient ──WhatsApp──> Meta Cloud API ──webhook──> POST /api/webhooks/whatsapp
+                                                     │ verify signature, dedupe,
+                                                     │ store message, insert job, 200 OK
+                                                     ▼
+                                          jobs table ──after()/cron──> worker
+                                                                         │
+                      ┌──────────────────────────────────────────────────┤
+                      ▼                                                  ▼
+             lib/ai (OpenAI, JSON output)                    lib/whatsapp (send, 24h window)
+                      │ validated by app code only
+                      ▼
+              apply_ai_decision (one transaction) ──> Supabase Postgres (RLS)
+                                                          ▲
+Practice staff ──browser──> Next.js dashboard + /api/* ───┘ (user session, RLS enforced)
 ```
+
+## Tenancy model
+
+```
+Organisation   the group / legal owner (billing, organisation owners)
+ └─ Practice   a dental practice: its own patients, WhatsApp number, knowledge, automations
+     └─ Location   a physical site: address, phone, opening hours. At least one per practice
+```
+
+- **Isolation root.** Every table that holds practice data carries `practice_id`; `practices.organisation_id` ties a practice to its group. A practice never sees another practice's data, **even inside the same organisation**, unless the user is an organisation owner.
+- **Tenant-scoped foreign keys.** Child rows reference their parent with `(practice_id, id)` composite keys (`messages → conversations → customers`, `handoffs`, `appointment_requests`, `practice_member_locations → locations`), so a row can never point at another practice's row even if application code is wrong.
+- **Memberships.** `organisation_members` (organisation owner: every practice in the group) and `practice_members` (one role per practice; optionally restricted to listed locations via `practice_member_locations`). A user may belong to several practices; the dashboard remembers which one they are working in.
+- **Roles and permissions.** Five roles (organisation owner, practice manager, dentist, receptionist, administrative staff) map to permissions such as `knowledge.publish` or `conversations.reply`. The matrix is **data** (`roles`, `permissions`, `role_permissions`), enforced by RLS through `has_practice_permission()`, and mirrored in `src/lib/auth/permissions.ts` for route handlers and UI. A test fails if the two ever differ.
+- **Location access.** `can_access_location()` is ready for location-scoped data. Practice-wide data (the practice itself, its list of locations) is visible to every member; location-scoped patient data arriving in later phases is filtered with this function.
 
 ## Trust boundaries
 
-1. **Browser → API.** Authenticated by Supabase session cookie. `requireSalonContext()` loads the user's membership and derives `salonId`; clients never send a trusted salon id. Queries use the user-scoped client, so Postgres RLS enforces isolation even if application code has a bug.
-2. **Meta → webhook.** No cookie. Authenticated by `X-Hub-Signature-256` HMAC using the app secret. Uses the service-role client, always with a salon id resolved from `phone_number_id`.
-3. **AI → application.** The model only returns JSON. It cannot reach the database or WhatsApp. Application code validates the JSON (zod), applies deterministic safety rules that can override the model, and only then executes actions.
+1. **Browser → API.** Authenticated by Supabase session cookie. `requirePracticeContext({ permission })` derives organisation, practice, role and location access from the user's memberships under RLS. **Clients never send a trusted `organisation_id` or `practice_id`.** The active-practice cookie (`cm_practice`) is only a *preference*, used if (and only if) that practice is one the database says the user can reach.
+2. **Meta → webhook.** No cookie. Authenticated by `X-Hub-Signature-256` HMAC. Uses the service-role client, always with a practice id resolved from `phone_number_id`.
+3. **AI → application.** The model only returns JSON. It cannot reach the database or WhatsApp. Application code validates (Zod), applies deterministic safety rules that can override the model, and only then executes actions.
 4. **Cron → API.** `Authorization: Bearer $CRON_SECRET`.
+
+## Source of truth
+
+| ClinicMate owns (initially) | An existing PMS owns (initially) |
+|---|---|
+| Communication history | Clinical notes |
+| Enquiry and lead workflows | Authoritative radiographs and clinical imaging |
+| Follow-up tasks | Existing clinical record history |
+| Practice knowledge | Appointment records where the PMS controls the diary |
+| Automation configuration | |
+
+Where patient contact data is synchronised, its source and last sync time are recorded; newer local or external data is never silently overwritten (Phase 2 and 7). Appointment availability is never claimed by ClinicMate unless it has been verified and an authorised booking action succeeded. See INTEGRATIONS.md.
 
 ## Code layout
 
 ```
 src/app/            Routes: (auth) pages, onboarding, dashboard, api/*
 src/proxy.ts        Session refresh + optimistic redirects (Next 16 "proxy", formerly middleware)
+src/lib/auth/       Roles, permissions (pure, shared with UI)
+src/lib/api/        Practice context (auth.ts), errors, response envelope, rate limit
+src/lib/practice/   Primary-location helpers
 src/lib/supabase/   server (cookie session), client (browser), admin (service role, server-only)
-src/lib/api/        auth context, error classes, response envelope
-src/lib/validation/ zod schemas shared by routes and forms
-src/lib/security/   AES-256-GCM secret encryption (signature checks arrive in Phase 2)
+src/lib/validation/ Zod schemas shared by routes and forms
+src/lib/security/   AES-256-GCM secret encryption
 src/lib/database/   Query modules used by pages and routes
-src/lib/whatsapp/   (Phase 2) client, webhook parsing, signature, sending
-src/lib/ai/         (Phase 3) prompt loading, retrieval, response schema, safety rules
-src/lib/notifications/ (Phase 4) Resend emails
-src/components/     ui (shadcn), dashboard, settings, ...
+src/lib/whatsapp/   Client, webhook parsing, signature, delivery, 24h window
+src/lib/ai/         Prompt, retrieval, safety rules, providers (mock/openai)
+src/lib/knowledge/  Knowledge Centre state, validation, draft/publish mapping
+src/lib/jobs/       Job runner
+src/components/     ui (shadcn), dashboard, settings, knowledge, simulator
 supabase/migrations Versioned SQL; the only way schema changes
-tests/              db (RLS via PGlite), unit, api
+tests/              db (RLS via PGlite), unit, api, integration
 ```
 
-Rule: route handlers and React components stay thin. Business logic lives in `src/lib/*` so it can be tested without HTTP.
+Rule: route handlers and React components stay thin; business logic lives in `src/lib/*` so it can be tested without HTTP.
 
-## The AI receptionist
+## The receptionist assistant
 
-For each inbound message the job worker runs: gate (paused, AI off, opted out, already answered) -> deterministic handover rules (the model is skipped for sensitive topics) -> model call through a provider (`mock` or `openai`, chosen by `AI_MODE`) -> schema validation -> reply validation -> appointment-field validation -> one transaction (`apply_ai_decision`) that queues the reply, saves collected fields, opens a handover and pauses the AI, or creates a `PENDING` appointment request -> a `send_message` job delivers it through the WhatsApp provider (`mock` or `live`, chosen by `WHATSAPP_MODE`). The model only influences what is said; code decides what happens. See AI_PROMPTS.md.
+For each inbound message the job worker runs: gate (paused, AI off, opted out, already answered) → deterministic handover rules (the model is skipped for clinical and urgent topics) → model call through a provider (`mock` or `openai`, `AI_MODE`) → Zod validation → reply validation → appointment-field validation → one transaction (`apply_ai_decision`) that queues the reply, saves collected fields, opens a handover and pauses the AI, or creates a `PENDING` appointment request → a `send_message` job delivers it (`WHATSAPP_MODE`). The model only influences what is said; code decides what happens. Pipeline: retrieve **published** knowledge → permitted conversation context → structured output → validate → business rules and permissions → suggest or execute → record and audit.
+
+Safety rules enforced in code, whatever the model says: no diagnosis, no treatment recommendations, no clinical advice, no invented prices/hours/availability, no booking claims; clinical concerns, urgent clinical symptoms, complaints and requests for a human are handed to staff. See AI_PROMPTS.md.
+
+## Patient CRM (Phase 2)
+
+`patients` is the practice's list of people (enquiries, active, inactive, archived) with contacts, administrative preferences, PMS identifiers, a consent ledger, enquiries (leads), follow-up tasks and an activity timeline. Everything is practice-scoped and permission-checked in the database (`patients.view` / `patients.edit`; export and erasure need `patients.export` / `patients.delete`).
+
+- **No duplicates.** `src/lib/patients/matching.ts` (pure, tested) scores an incoming record against existing patients: a PMS record number or two independent kinds of evidence are *certain*; a shared phone or email, or a similar name, is *uncertain* and goes to a person; a conflicting date of birth blocks "certain". Staff typing a patient are shown possible duplicates before anything is written; imports and syncs link certain matches (blanks filled, **nothing overwritten**, conflicts reported), queue uncertain ones in `patient_match_reviews`, and create the rest. Inbound WhatsApp attaches a number to an existing patient only when exactly one patient has it as a phone contact.
+- **Consent.** `consent_records` is append-only; a grant needs patient-evidence and written evidence; imported or synchronised data can never grant. A patient sending STOP, or staff recording a withdrawal, sets the stop flag every sender checks.
+- **Audit.** Row triggers record who changed what (field names, never values); reads and exports are recorded through `record_audit_event`; the log is immutable.
+- **Work queue.** Handovers and appointment requests from the assistant become follow-up tasks (idempotent through `dedupe_key`); new WhatsApp patients get an enquiry.
+- **Not built:** merging two existing patients (it would mean re-pointing an append-only ledger); see DATABASE_SCHEMA.md.
 
 ## Knowledge Centre and publishing
 
-Owners edit their information in the Knowledge Centre. Every edit is a **draft**: new rows start unpublished, and edits to published rows are held in a `draft` column, so what customers are told never changes mid-edit. **Publish** validates (friendly errors in the app, CHECK constraints in the database) and promotes everything in one transaction. The AI receptionist reads only published content, retrieved per question with PostgreSQL full-text search (OR semantics, synonyms, recent conversation context, the owner's own keywords). **Test Your AI** runs the same decision code without saving anything and can include drafts as a preview. Browser sessions cannot write live columns at all, so the draft step cannot be bypassed. Details: DATABASE_SCHEMA.md.
-
-## Modules (2.0 plan)
-
-A modular monolith: one Next.js app and one database, each module a folder under `src/lib/<module>` with its routes and screens, sharing auth, RLS, the job queue and the WhatsApp layer. Built: AI Receptionist, Knowledge Centre. Planned: Customer CRM, Lead Management, Appointment Management, Follow-up and Campaigns, Business Insights; Staff Handover has its backend but no screens yet. See BUILD_PLAN.md.
+Every edit is a **draft**; edits to published rows are held in a `draft` column, so what patients are told never changes mid-edit. **Publish** (`knowledge.publish`) validates and promotes everything in one transaction. The AI reads only published content, retrieved per question with PostgreSQL full-text search. Business details (address, phone, hours) belong to the practice's **primary location**; the practice name belongs to the practice. **Test Your AI** runs the same decision code without saving anything and can preview drafts. Knowledge Centre v2 (categories, versions, effective/expiry dates, group-shared and location-specific content) is Phase 3.
 
 ## Key patterns
 
-- **Idempotency:** `webhook_events(source,event_id)` unique; `messages(salon_id,wa_message_id)` unique; `messages(in_reply_to)` unique for AI replies, so a retried job can never send two answers; `jobs.dedupe_key` unique.
-- **Retries:** `claim_jobs()` picks due jobs with `FOR UPDATE SKIP LOCKED`, increments `attempts`, and re-claims jobs stuck in `processing` for 5+ minutes. Failures back off exponentially up to `max_attempts`, then become `dead` and surface to staff.
-- **Secrets:** WhatsApp tokens are encrypted before insert. The `authenticated` role has no SELECT grant on that column, so a leaked browser session cannot read it.
-- **Retention:** `purge_expired_data()` runs from a daily cron route.
+- **Idempotency:** `webhook_events(source,event_id)`; `messages(practice_id,wa_message_id)`; one AI reply per inbound; `jobs.dedupe_key`.
+- **Retries:** `claim_jobs()` with `FOR UPDATE SKIP LOCKED`, exponential backoff, dead-lettering.
+- **Secrets:** WhatsApp tokens encrypted before insert; browser sessions have no SELECT grant on the column.
+- **Least privilege:** `anon` has nothing; browser sessions get column-level grants; messaging/AI functions are service-role only; every new function revokes `public`/`anon` execute.
+- **Retention:** `purge_expired_data()` runs from a daily cron route (per-practice window). Document retention policies arrive in Phase 7.
 
 ## Infrastructure and cost
 
-Vercel (Pro recommended for per-minute cron) + Supabase (Free for dev, Pro for pilot) + OpenAI usage + Resend free tier + optional Sentry free tier. Expected total roughly $50–75/month at pilot scale, well below the $200 ceiling.
+Vercel (Pro recommended for per-minute cron) + Supabase (Free for development, Pro for pilot — needed for backups/PITR) + OpenAI usage + Resend free tier + optional Sentry free tier. Roughly $50–75/month at pilot scale.

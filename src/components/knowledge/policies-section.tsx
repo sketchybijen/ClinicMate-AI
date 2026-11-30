@@ -10,14 +10,14 @@ import { Field, FormErrors, textareaClass } from "./ui";
 const FIELDS: { key: string; label: string; hint: string; max?: number }[] = [
   { key: "cancellationPolicy", label: "Cancellation policy", hint: "For example how much notice you need and any charge." },
   { key: "depositPolicy", label: "Deposit requirements", hint: "Whether a deposit is needed, how much and when it is taken." },
-  { key: "lateArrivalPolicy", label: "Late arrival policy", hint: "What happens if a customer arrives late." },
-  { key: "refundPolicy", label: "Refund policy", hint: "When refunds are or are not given. Customers who ask for a refund are always passed to your team." },
+  { key: "lateArrivalPolicy", label: "Late arrival policy", hint: "What happens if a patient arrives late." },
+  { key: "refundPolicy", label: "Refund policy", hint: "When refunds are or are not given. Patients who ask for a refund are always passed to your team." },
   { key: "paymentMethods", label: "Payment methods", hint: "For example cards, contactless, cash.", max: 1000 },
-  { key: "appointmentPreparation", label: "Appointment preparation", hint: "What customers should do before they arrive." },
-  { key: "bookingInstructions", label: "Booking instructions", hint: "Anything customers should know when requesting an appointment." },
+  { key: "appointmentPreparation", label: "Appointment preparation", hint: "What patients should do before they arrive." },
+  { key: "bookingInstructions", label: "Booking instructions", hint: "Anything patients should know when requesting an appointment." },
 ];
 
-/** Policies. Each is repeated to customers word for word, so write them as customers should read them. */
+/** Policies. Each is repeated to patients word for word, so write them as patients should read them. */
 export function PoliciesSection({ policies, canEdit, refresh }: { policies: KnowledgeData["policies"]; canEdit: boolean; refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function PoliciesSection({ policies, canEdit, refresh }: { policies: Know
 
   return (
     <Card id="policies">
-      <CardHeader><CardTitle>Salon policies</CardTitle><CardDescription>Your AI receptionist repeats these word for word when customers ask.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Practice policies</CardTitle><CardDescription>Your AI receptionist repeats these word for word when patients ask.</CardDescription></CardHeader>
       <CardContent>
         <form onSubmit={submit} className="space-y-5">
           <fieldset disabled={!canEdit || busy} className="space-y-5">

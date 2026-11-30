@@ -1,10 +1,10 @@
 import type { Knowledge } from "@/lib/ai/types";
 
-/** A realistic salon used across the AI tests. */
-export function glowNails(): Knowledge {
+/** A realistic (entirely synthetic) dental practice used across the AI tests. */
+export function elmStreetDental(): Knowledge {
   return {
-    salon: {
-      name: "Glow Nails & Beauty", category: "nails", address: "12 High Street, Leeds, LS1 4AB", phone: "+441132345678",
+    practice: {
+      name: "Elm Street Dental", address: "12 High Street, Leeds, LS1 4AB", phone: "+441132345678",
       email: null, website: null, timezone: "Europe/London", currency: "GBP",
       openingHours: {
         mon: { open: "09:00", close: "17:30" }, tue: { open: "09:00", close: "17:30" }, wed: { open: "09:00", close: "17:30" },
@@ -14,30 +14,30 @@ export function glowNails(): Knowledge {
     settings: {
       greetingMessage: null,
       cancellationPolicy: "Please give 24 hours' notice. Late cancellations may be charged 50%.",
-      depositPolicy: "A £10 deposit is taken when your appointment is confirmed.",
+      depositPolicy: "A £20 deposit is taken when your appointment is confirmed.",
       bookingInstructions: null,
     },
     services: [
-      { id: "11111111-1111-4111-8111-111111111111", name: "Gel Manicure", category: "Nails", description: "Long-lasting gel polish.", priceCents: 3500, priceIsFrom: false, durationMinutes: 45 },
-      { id: "22222222-2222-4222-8222-222222222222", name: "Acrylic Full Set", category: "Nails", description: null, priceCents: 4500, priceIsFrom: true, durationMinutes: 90 },
-      { id: "33333333-3333-4333-8333-333333333333", name: "Brow Shape & Tint", category: "Brows", description: null, priceCents: 1800, priceIsFrom: false, durationMinutes: 30 },
-      { id: "44444444-4444-4444-8444-444444444444", name: "Nail Art Consultation", category: "Nails", description: "Chat about designs.", priceCents: null, priceIsFrom: false, durationMinutes: 15 },
+      { id: "11111111-1111-4111-8111-111111111111", name: "Routine Check-up", category: "Examinations", description: "A regular examination.", priceCents: 5500, priceIsFrom: false, durationMinutes: 20 },
+      { id: "22222222-2222-4222-8222-222222222222", name: "Composite Filling", category: "Restorative", description: null, priceCents: 9500, priceIsFrom: true, durationMinutes: 45 },
+      { id: "33333333-3333-4333-8333-333333333333", name: "Hygienist Appointment", category: "Hygiene", description: null, priceCents: 7500, priceIsFrom: false, durationMinutes: 30 },
+      { id: "44444444-4444-4444-8444-444444444444", name: "Aligner Consultation", category: "Orthodontics", description: "A chat about aligner options.", priceCents: null, priceIsFrom: false, durationMinutes: 30 },
     ],
     faqs: [
-      { question: "Do you take walk-ins?", answer: "Yes, subject to availability, but booking ahead is best." },
+      { question: "Do you take walk-ins?", answer: "We work by appointment, so please book ahead." },
       { question: "Is there parking nearby?", answer: "There is a public car park on Mill Lane, a two minute walk away." },
       { question: "Do you accept card payments?", answer: "Yes, we accept all major cards and contactless." },
     ],
   };
 }
 
-/** A different salon, used to prove data never crosses between salons. */
-export function otherSalon(): Knowledge {
-  const k = glowNails();
+/** A different practice, used to prove data never crosses between practices. */
+export function otherPractice(): Knowledge {
+  const k = elmStreetDental();
   return {
     ...k,
-    salon: { ...k.salon, name: "Lash Lounge", category: "lashes_brows", address: "9 Queen Street, Bristol, BS1 5AA" },
-    services: [{ id: "99999999-9999-4999-8999-999999999999", name: "Classic Lash Extensions", category: "Lashes", description: null, priceCents: 6000, priceIsFrom: false, durationMinutes: 120 }],
-    faqs: [{ question: "Do you offer patch tests?", answer: "Yes, free of charge 48 hours before your first visit." }],
+    practice: { ...k.practice, name: "Riverside Dental Care", address: "9 Queen Street, Bristol, BS1 5AA" },
+    services: [{ id: "99999999-9999-4999-8999-999999999999", name: "Dental Implant Consultation", category: "Implants", description: null, priceCents: 6000, priceIsFrom: false, durationMinutes: 60 }],
+    faqs: [{ question: "Do you offer payment plans?", answer: "Yes, monthly plans are available on larger treatment plans." }],
   };
 }

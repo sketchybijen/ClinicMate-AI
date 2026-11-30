@@ -1,6 +1,6 @@
 /**
  * Date and time helpers for appointment requests. All dates are plain "YYYY-MM-DD" strings in the
- * salon's timezone (no Date objects crossing timezones), so "tomorrow" means the salon's tomorrow.
+ * practice's timezone (no Date objects crossing timezones), so "tomorrow" means the practice's tomorrow.
  */
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];

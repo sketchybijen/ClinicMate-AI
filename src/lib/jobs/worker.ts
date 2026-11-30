@@ -14,7 +14,7 @@ export interface Job {
   payload: Record<string, unknown>;
   attempts: number;       // already incremented by claim()
   max_attempts: number;
-  salon_id: string | null;
+  practice_id: string | null;
 }
 
 export interface JobStore {

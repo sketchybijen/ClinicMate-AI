@@ -7,8 +7,8 @@ import { aiResponseSchema, type AiProvider, type AiRequest } from "../types";
  * Live provider: OpenAI chat completions with a strict JSON schema.
  *
  * STATUS: written to OpenAI's documented API and tested against a FAKED client only. It has never
- * been called with a real key. Privacy: only the salon's own information, the recent conversation
- * text and today's date are sent. The customer's phone number and profile name are never included.
+ * been called with a real key. Privacy: only the practice's own information, the recent conversation
+ * text and today's date are sent. The patient's phone number and profile name are never included.
  *
  * Deliberately omitted: temperature and token limit options, which some newer models reject.
  * The reply's length is bounded by our own validation instead.

@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { checkPostcodeExists } from "@/lib/address/postcode";
@@ -9,19 +9,19 @@ export const dynamic = "force-dynamic";
 
 /**
  * PATCH /api/knowledge/business — edit business information (name, address, contact, opening hours,
- * parking and directions) and policies. Saved as a DRAFT on the salon's settings until published.
+ * parking and directions) and policies. Saved as a DRAFT on the practice's settings until published.
  * Body: { business?: {...}, policies?: {...} }, each a partial update.
  */
 export async function PATCH(req: Request) {
   try {
-    const { supabase, salonId } = await requireSalonContext({ roles: ["owner", "admin"] });
+    const { supabase, practiceId } = await requirePracticeContext({ permission: "knowledge.edit" });
     const body = knowledgePatchSchema.parse(await readJson(req));
 
     if (body.business?.postcode && (await checkPostcodeExists(body.business.postcode)) === "not_found") {
       throw new ApiError(422, "validation_error", "Invalid input", [{ path: "business.postcode", message: "We couldn't find that postcode. Please check it and try again." }]);
     }
 
-    const { data: existing, error: readError } = await supabase.from("salon_settings").select("draft").eq("salon_id", salonId).single();
+    const { data: existing, error: readError } = await supabase.from("practice_settings").select("draft").eq("practice_id", practiceId).single();
     if (readError) throw readError;
     const draft = (existing.draft as { business?: Record<string, unknown>; policies?: Record<string, unknown> } | null) ?? {};
 
@@ -29,7 +29,7 @@ export async function PATCH(req: Request) {
       business: { ...(draft.business ?? {}), ...mapKeys(body.business ?? {}, BUSINESS_MAP) },
       policies: { ...(draft.policies ?? {}), ...mapKeys(body.policies ?? {}, POLICY_MAP) },
     };
-    const { error } = await supabase.from("salon_settings").update({ draft: next }).eq("salon_id", salonId);
+    const { error } = await supabase.from("practice_settings").update({ draft: next }).eq("practice_id", practiceId);
     if (error) throw error;
     return ok({ saved: true, pending: true });
   } catch (err) {

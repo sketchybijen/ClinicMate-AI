@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { OpeningHoursEditor } from "@/components/settings/opening-hours-editor";
-import type { OpeningHours } from "@/lib/validation/salon";
+import type { OpeningHours } from "@/lib/validation/practice";
 import { api, errorText, type KnowledgeData } from "./api";
 import { Field, FormErrors, textareaClass } from "./ui";
 
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Business details and opening hours. Saved as a draft on the salon until published. */
+/** Business details and opening hours. Saved as a draft on the practice until published. */
 export function BusinessSection({ business, canEdit, refresh }: { business: KnowledgeData["business"]; canEdit: boolean; refresh: () => void }) {
   const [hours, setHours] = useState<OpeningHours>((business.openingHours as OpeningHours) ?? {});
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export function BusinessSection({ business, canEdit, refresh }: { business: Know
         <form onSubmit={submit} className="space-y-5">
           <fieldset disabled={!canEdit || busy} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Salon name" htmlFor="b-name"><Input id="b-name" name="name" defaultValue={s(business.name)} required /></Field>
+              <Field label="Practice name" htmlFor="b-name"><Input id="b-name" name="name" defaultValue={s(business.name)} required /></Field>
               <Field label="Phone (UK)" htmlFor="b-phone"><Input id="b-phone" name="phone" type="tel" defaultValue={s(business.phone)} placeholder="020 7946 0958" /></Field>
               <Field label="Address line 1" htmlFor="b-a1"><Input id="b-a1" name="addressLine1" defaultValue={s(business.addressLine1)} required /></Field>
               <Field label="Address line 2" htmlFor="b-a2"><Input id="b-a2" name="addressLine2" defaultValue={s(business.addressLine2)} /></Field>

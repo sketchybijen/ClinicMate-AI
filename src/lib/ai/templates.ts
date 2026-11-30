@@ -4,7 +4,7 @@ import type { CollectedFields } from "./types";
 
 /** Questions asked while gathering an appointment request. Fixed wording so behaviour is predictable. */
 export const QUESTIONS = {
-  service: "Which service would you like to request?",
+  service: "Which treatment or appointment type would you like to request?",
   date: "What date would you prefer?",
   time: "And what time would suit you best?",
   name: "What name should I put the request under?",
@@ -20,7 +20,7 @@ export function missingFields(c: CollectedFields): MissingField[] {
 
 export function isComplete(c: CollectedFields): boolean { return missingFields(c).length === 0; }
 
-/** True when the text is one of our own questions, so the next customer message is probably the answer. */
+/** True when the text is one of our own questions, so the next patient message is probably the answer. */
 export function isCollectionQuestion(text: string): boolean {
   return Object.values(QUESTIONS).some((q) => text.includes(q));
 }

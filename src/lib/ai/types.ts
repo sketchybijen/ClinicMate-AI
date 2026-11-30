@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { OpeningHours } from "@/lib/validation/salon";
+import type { OpeningHours } from "@/lib/validation/practice";
 
 /** The contract between the model and our application. Everything the model returns is validated against this. */
 export const INTENTS = [
@@ -13,7 +13,7 @@ export type Action = (typeof ACTIONS)[number];
 
 /** Matches the CHECK constraint on handoffs.reason. */
 export const HANDOFF_REASONS = [
-  "human_request", "complaint", "refund", "allergy_or_reaction", "low_confidence", "change_or_cancel", "other",
+  "human_request", "complaint", "refund", "clinical_concern", "urgent_clinical", "low_confidence", "change_or_cancel", "other",
 ] as const;
 export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
@@ -58,10 +58,10 @@ export interface ServiceInfo {
   keywords?: string | null;
 }
 
-/** Everything the assistant may know. Built from ONE salon's rows only. */
+/** Everything the assistant may know. Built from ONE practice's rows only. */
 export interface Knowledge {
-  salon: {
-    name: string; category: string; address: string | null; phone: string | null; email: string | null;
+  practice: {
+    name: string; address: string | null; phone: string | null; email: string | null;
     website: string | null; timezone: string; currency: string; openingHours: OpeningHours;
   };
   settings: {
@@ -93,7 +93,7 @@ export interface AiRequest {
   messages: ChatMessage[];
   knowledge: Knowledge;
   collected: CollectedFields;
-  today: string;               // salon-local date, ISO
+  today: string;               // practice-local date, ISO
 }
 
 export interface AiProvider {

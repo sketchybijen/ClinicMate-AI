@@ -16,7 +16,7 @@ export function describeConnection(
   mode: "live" | "mock",
 ): ConnectionView {
   if (!account) {
-    return { label: "Not connected", tone: "neutral", description: "No WhatsApp number is linked to this salon yet." };
+    return { label: "Not connected", tone: "neutral", description: "No WhatsApp number is linked to this practice yet." };
   }
   switch (account.status) {
     case "connected":

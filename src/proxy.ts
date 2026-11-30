@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * a friendly redirect to /login.
  *
  * This is an optimistic check only. Authorisation is enforced again in the dashboard
- * layout, in every API route (requireSalonContext) and, ultimately, by Row Level
+ * layout, in every API route (requirePracticeContext) and, ultimately, by Row Level
  * Security in the database. The WhatsApp webhook and cron routes are excluded by the
  * matcher: they authenticate with signatures/secrets, not cookies.
  */

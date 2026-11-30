@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { rateLimit } from "@/lib/api/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -15,19 +15,19 @@ export const maxDuration = 60;
  * Body: { messages: [{role, content}...], collected?, preview? }. The last message is the new customer message.
  *
  * Nothing is saved or sent: no customer, conversation, handover or appointment request is created.
- * The salon comes from the signed-in owner's membership, so only that salon's knowledge is used.
+ * The practice comes from the signed-in owner's membership, so only that practice's knowledge is used.
  * Rate limited, because in live mode every call is a paid AI request.
  */
 export async function POST(req: Request) {
   try {
-    const { salonId, user } = await requireSalonContext({ roles: ["owner", "admin"] });
+    const { practiceId, user } = await requirePracticeContext({ permission: "knowledge.edit" });
     rateLimit(`knowledge-test:${user.id}`, 30, 60_000);
     const body = testChatSchema.parse(await readJson(req));
 
     const result = await runTestTurn({
       store: createReceptionistStore(createSupabaseAdminClient()),
       provider: getAiProvider(),
-      salonId,
+      practiceId,
       messages: body.messages,
       collected: body.collected,
       preview: body.preview,

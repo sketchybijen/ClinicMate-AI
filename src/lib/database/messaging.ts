@@ -17,19 +17,19 @@ const must = <T extends { error: { message: string } | null }>(r: T): T => {
 export function createIngestStore(db: SupabaseClient): IngestStore {
   return {
     async findAccount(phoneNumberId) {
-      const { data } = must(await db.from("whatsapp_accounts").select("salon_id, status").eq("phone_number_id", phoneNumberId).maybeSingle());
-      return data ? { salonId: data.salon_id, status: data.status } : null;
+      const { data } = must(await db.from("whatsapp_accounts").select("practice_id, status").eq("phone_number_id", phoneNumberId).maybeSingle());
+      return data ? { practiceId: data.practice_id, status: data.status } : null;
     },
-    async ingestMessage(salonId, e, raw) {
+    async ingestMessage(practiceId, e, raw) {
       const { data } = must(await db.rpc("ingest_inbound_message", {
-        p_salon_id: salonId, p_event_id: e.messageId, p_wa_id: e.waId, p_profile_name: e.profileName,
+        p_practice_id: practiceId, p_event_id: e.messageId, p_wa_id: e.waId, p_profile_name: e.profileName,
         p_wa_message_id: e.messageId, p_message_type: e.type, p_body: e.body, p_sent_at: e.timestamp.toISOString(), p_payload: raw,
       }));
       return { duplicate: Boolean(data?.duplicate), jobId: data?.job_id ?? null };
     },
-    async recordStatus(salonId, e, raw) {
+    async recordStatus(practiceId, e, raw) {
       const { data } = must(await db.rpc("record_message_status", {
-        p_salon_id: salonId, p_wa_message_id: e.messageId, p_status: e.status, p_error: e.errorMessage, p_payload: raw,
+        p_practice_id: practiceId, p_wa_message_id: e.messageId, p_status: e.status, p_error: e.errorMessage, p_payload: raw,
       }));
       return { duplicate: Boolean(data?.duplicate) };
     },
@@ -41,22 +41,22 @@ export function createDeliveryStore(db: SupabaseClient): DeliveryStore {
     async getContext(messageId): Promise<DeliveryContext | null> {
       const { data: m } = must(await db
         .from("messages")
-        .select("id, salon_id, conversation_id, body, status, wa_message_id, conversations(last_inbound_at, customers(wa_id, opted_out))")
+        .select("id, practice_id, conversation_id, body, status, wa_message_id, conversations(last_inbound_at, patients(wa_id, opted_out))")
         .eq("id", messageId).eq("direction", "outbound").maybeSingle()
         .overrideTypes<{
-          id: string; salon_id: string; conversation_id: string; body: string; status: string; wa_message_id: string | null;
-          conversations: { last_inbound_at: string | null; customers: { wa_id: string; opted_out: boolean } | null } | null;
+          id: string; practice_id: string; conversation_id: string; body: string; status: string; wa_message_id: string | null;
+          conversations: { last_inbound_at: string | null; patients: { wa_id: string; opted_out: boolean } | null } | null;
         }>());
-      if (!m || !m.conversations?.customers) return null;
+      if (!m || !m.conversations?.patients) return null;
 
       const { data: acct } = must(await db
         .from("whatsapp_accounts").select("phone_number_id, access_token_encrypted, status")
-        .eq("salon_id", m.salon_id).maybeSingle());
+        .eq("practice_id", m.practice_id).maybeSingle());
 
       return {
-        id: m.id, salonId: m.salon_id, conversationId: m.conversation_id, body: m.body, status: m.status,
-        waMessageId: m.wa_message_id, recipient: m.conversations.customers.wa_id,
-        optedOut: m.conversations.customers.opted_out, lastInboundAt: m.conversations.last_inbound_at,
+        id: m.id, practiceId: m.practice_id, conversationId: m.conversation_id, body: m.body, status: m.status,
+        waMessageId: m.wa_message_id, recipient: m.conversations.patients.wa_id,
+        optedOut: m.conversations.patients.opted_out, lastInboundAt: m.conversations.last_inbound_at,
         account: acct && acct.status !== "disconnected" ? { phoneNumberId: acct.phone_number_id, tokenEncrypted: acct.access_token_encrypted } : null,
       };
     },
@@ -93,32 +93,40 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
     async getInboundContext(messageId): Promise<InboundContext | null> {
       const { data: m } = must(await db
         .from("messages")
-        .select("id, salon_id, conversation_id, direction, message_type, body, conversations(ai_paused, customers(opted_out))")
+        .select("id, practice_id, conversation_id, direction, message_type, body, conversations(ai_paused, patient_id, patients(opted_out))")
         .eq("id", messageId).maybeSingle()
         .overrideTypes<{
-          id: string; salon_id: string; conversation_id: string; direction: string; message_type: string; body: string;
-          conversations: { ai_paused: boolean; customers: { opted_out: boolean } | null } | null;
+          id: string; practice_id: string; conversation_id: string; direction: string; message_type: string; body: string;
+          conversations: { ai_paused: boolean; patient_id: string; patients: { opted_out: boolean } | null } | null;
         }>());
       if (!m || !m.conversations) return null;
 
       const [settings, reply] = await Promise.all([
-        db.from("salon_settings").select("ai_enabled").eq("salon_id", m.salon_id).maybeSingle(),
+        db.from("practice_settings").select("ai_enabled").eq("practice_id", m.practice_id).maybeSingle(),
         db.from("messages").select("id", { count: "exact", head: true }).eq("in_reply_to", messageId).eq("sender_type", "ai"),
       ]);
       must(settings); must(reply);
 
       return {
-        message: { id: m.id, direction: m.direction, type: m.message_type, body: m.body, salonId: m.salon_id, conversationId: m.conversation_id },
+        message: { id: m.id, direction: m.direction, type: m.message_type, body: m.body, practiceId: m.practice_id, conversationId: m.conversation_id },
         conversation: { aiPaused: m.conversations.ai_paused },
         aiEnabled: settings.data?.ai_enabled ?? false,
-        optedOut: m.conversations.customers?.opted_out ?? false,
+        optedOut: m.conversations.patients?.opted_out ?? false,
         alreadyReplied: (reply.count ?? 0) > 0,
+        patientId: m.conversations.patient_id,
       };
     },
-    async queueAiReply({ salonId, conversationId, inReplyTo, body, meta, effects }) {
+    async recordOptOut({ practiceId, patientId, messageId }) {
+      // Append-only ledger entry; a database trigger then sets patients.opted_out, which every sender checks.
+      must(await db.from("consent_records").insert({
+        practice_id: practiceId, patient_id: patientId, purpose: "all_messages", channel: "all", status: "withdrawn",
+        source: "stop_keyword", evidence: `Patient sent STOP on WhatsApp (message ${messageId})`,
+      }));
+    },
+    async queueAiReply({ practiceId, conversationId, inReplyTo, body, meta, effects }) {
       // One transaction: reply + collected fields + handover/pause + appointment request. Idempotent per inbound message.
       const { data } = must(await db.rpc("apply_ai_decision", {
-        p_salon_id: salonId, p_conversation_id: conversationId, p_in_reply_to: inReplyTo, p_body: body, p_ai_meta: meta ?? null,
+        p_practice_id: practiceId, p_conversation_id: conversationId, p_in_reply_to: inReplyTo, p_body: body, p_ai_meta: meta ?? null,
         p_collected_fields: effects?.collectedFields ?? null,
         p_handoff_reason: effects?.handoff?.reason ?? null, p_handoff_details: effects?.handoff?.details ?? null,
         p_appointment: effects?.appointment ?? null,
@@ -130,10 +138,10 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
   };
 }
 
-/** Queue a staff-written message (manual reply). Validates the conversation belongs to the salon in SQL. */
-export async function queueStaffMessage(db: SupabaseClient, input: { salonId: string; conversationId: string; body: string; userId: string }) {
+/** Queue a staff-written message (manual reply). Validates the conversation belongs to the practice in SQL. */
+export async function queueStaffMessage(db: SupabaseClient, input: { practiceId: string; conversationId: string; body: string; userId: string }) {
   const { data } = must(await db.rpc("queue_outbound_message", {
-    p_salon_id: input.salonId, p_conversation_id: input.conversationId, p_body: input.body,
+    p_practice_id: input.practiceId, p_conversation_id: input.conversationId, p_body: input.body,
     p_sender_type: "staff", p_in_reply_to: null, p_sent_by: input.userId, p_ai_meta: null,
   }));
   return { messageId: data.message_id as string, jobId: data.job_id as string };

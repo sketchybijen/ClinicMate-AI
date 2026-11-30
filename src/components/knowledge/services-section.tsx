@@ -12,7 +12,7 @@ import { centsToPounds, poundsToCents } from "@/lib/knowledge/money";
 import { api, errorText, type ServiceView } from "./api";
 import { Field, FormErrors, SectionNote, StatusBadges, textareaClass } from "./ui";
 
-/** Services and pricing. Edits are saved as drafts and reach customers only when published. */
+/** Services and pricing. Edits are saved as drafts and reach patients only when published. */
 function ServiceForm({ initial, onDone, onCancel }: { initial?: ServiceView; onDone: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ function ServiceForm({ initial, onDone, onCancel }: { initial?: ServiceView; onD
     <form onSubmit={submit} className="space-y-4 rounded-xl border bg-muted/30 p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Service name" htmlFor="svc-name"><Input id="svc-name" name="name" defaultValue={initial?.name} required maxLength={120} /></Field>
-        <Field label="Category" htmlFor="svc-cat" hint="For example Nails, Lashes, Brows"><Input id="svc-cat" name="category" defaultValue={initial?.category ?? ""} maxLength={60} /></Field>
+        <Field label="Category" htmlFor="svc-cat" hint="For example Examinations, Hygiene, Restorative"><Input id="svc-cat" name="category" defaultValue={initial?.category ?? ""} maxLength={60} /></Field>
         <Field label="Price (£)" htmlFor="svc-price" hint="Leave blank if the price varies. The AI will say it doesn't have a price.">
           <Input id="svc-price" name="price" inputMode="decimal" defaultValue={centsToPounds(initial?.price_cents)} placeholder="35" />
         </Field>
@@ -49,8 +49,8 @@ function ServiceForm({ initial, onDone, onCancel }: { initial?: ServiceView; onD
       </div>
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={from} onCheckedChange={(c) => setFrom(Boolean(c))} /> Show as a &ldquo;from&rdquo; price</label>
       <Field label="Description" htmlFor="svc-desc"><textarea id="svc-desc" name="description" className={textareaClass} defaultValue={initial?.description ?? ""} maxLength={1000} /></Field>
-      <Field label="Additional information" htmlFor="svc-info" hint="Aftercare, what to expect, anything customers should know."><textarea id="svc-info" name="additionalInfo" className={textareaClass} defaultValue={initial?.additional_info ?? ""} maxLength={1000} /></Field>
-      <Field label="Also known as" htmlFor="svc-kw" hint="Other names customers use, separated by commas, for example: refill, fill, top up. This helps the AI recognise the service."><Input id="svc-kw" name="keywords" defaultValue={initial?.keywords ?? ""} maxLength={300} /></Field>
+      <Field label="Additional information" htmlFor="svc-info" hint="Administrative details, what to expect, anything patients should know. Quote only wording your clinicians have approved."><textarea id="svc-info" name="additionalInfo" className={textareaClass} defaultValue={initial?.additional_info ?? ""} maxLength={1000} /></Field>
+      <Field label="Also known as" htmlFor="svc-kw" hint="Other names patients use, separated by commas, for example: scale and polish, clean, hygienist. This helps the AI recognise the service."><Input id="svc-kw" name="keywords" defaultValue={initial?.keywords ?? ""} maxLength={300} /></Field>
       <label className="flex items-center gap-2 text-sm"><Switch checked={active} onCheckedChange={setActive} /> Currently offered</label>
       <FormErrors message={error} />
       <div className="flex gap-2">
@@ -65,7 +65,7 @@ export function ServicesSection({ services, canEdit, refresh }: { services: Serv
   const [editing, setEditing] = useState<string | "new" | null>(null);
 
   async function remove(s: ServiceView) {
-    if (!window.confirm(`Delete "${s.name}"? Customers will stop being told about it straight away.`)) return;
+    if (!window.confirm(`Delete "${s.name}"? Patients will stop being told about it straight away.`)) return;
     const r = await api("DELETE", `/api/services/${s.id}`);
     if (r.ok) { toast.success("Deleted"); refresh(); } else toast.error(errorText(r));
   }

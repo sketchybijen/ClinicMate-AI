@@ -7,10 +7,10 @@
  * Messages created this way are real database rows but were never sent by a real customer.
  *
  * Usage (server must be running; .env.local must contain WHATSAPP_APP_SECRET):
- *   node --env-file=.env.local scripts/simulate-whatsapp.mjs --phone-number-id 123456789 --text "Hi, how much is a manicure?"
+ *   node --env-file=.env.local scripts/simulate-whatsapp.mjs --phone-number-id 123456789 --text "Hi, how much is a check-up?"
  *
  * Options:
- *   --phone-number-id <id>   required; must match the number connected to a salon
+ *   --phone-number-id <id>   required; must match the number connected to a practice
  *   --from <digits>          customer number (default 447912345678)
  *   --name <text>            customer profile name (default "Test Customer")
  *   --text <text>            message text (default "Hello")

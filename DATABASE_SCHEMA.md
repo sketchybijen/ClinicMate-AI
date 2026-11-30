@@ -1,83 +1,117 @@
 # Database Schema
 
-Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (linked project) or `npx supabase db reset` (local). Never edit tables in the dashboard.
+Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (linked project) or `npx supabase db reset` (local). Never edit tables in the dashboard. Migrations are forward-only; existing ones are never edited.
 
 | Migration | Contents |
 |---|---|
-| `20261127000001_core_tables.sql` | All 14 tables, indexes, constraints, `updated_at` triggers, sign-up profile trigger |
-| `20261127000002_rls_and_grants.sql` | RLS policies, membership helper functions, column-level grants |
-| `20261127000004_uk_address_and_phone.sql` | Structured UK address on `salons`, postcode and +44 phone check constraints, new onboarding RPC signature |
-| `20261127000005_whatsapp_messaging.sql` | `ingest_inbound_message`, `record_message_status`, `queue_outbound_message` (atomic, service role only) and `messages.sent_by` |
-| `20261127000006_embedded_signup.sql` | `whatsapp_accounts.registration_pin_encrypted` and `connected_via` (not granted to browser sessions) |
-| `20261127000007_ai_decisions.sql` | `apply_ai_decision`: one transaction for reply + collected fields + handover/pause + appointment request |
-| `20261127000008_message_arrival_time.sql` | Replaces `ingest_inbound_message` so messages are ordered by our arrival time, not WhatsApp's whole-second timestamp |
-| `20261127000009_knowledge_centre.sql` | Draft/published knowledge: `status` and `draft` on services and FAQs, new `knowledge_entries` table, new policy and parking fields, keywords and additional info, rebuilt weighted search vectors, `publish_knowledge`, `discard_knowledge_drafts`, `search_knowledge`, `apply_ai_decision` v2 (non-pausing handovers, keeps the customer's name), column grants tightened |
-| `20261127000003_functions.sql` | `create_salon_with_owner`, `claim_jobs`, `search_faqs`, `dashboard_summary`, `purge_expired_data` |
+| `…0001_core_tables` | Original tables, indexes, `updated_at` triggers, sign-up profile trigger |
+| `…0002_rls_and_grants` | Original RLS and grants (superseded for access control by migration 10) |
+| `…0003_functions` | `claim_jobs`, `search_faqs`, `dashboard_summary`, `purge_expired_data` (recreated in 11) |
+| `…0004_uk_address_and_phone` | Structured UK address, postcode and +44 phone checks |
+| `…0005_whatsapp_messaging` | `ingest_inbound_message`, `record_message_status`, `queue_outbound_message` |
+| `…0006_embedded_signup` | `registration_pin_encrypted`, `connected_via` (not granted to browser sessions) |
+| `…0007`, `…0008` | `apply_ai_decision`; message arrival time ordering |
+| `…0009_knowledge_centre` | Draft/published knowledge, `knowledge_entries`, `publish_knowledge`, `search_knowledge` |
+| **`20261130000010_dental_tenancy`** | Organisations, locations, roles/permissions, salon→practice rename and backfill, new RLS, composite FKs |
+| **`20261130000011_dental_functions`** | All functions recreated under practice naming; onboarding, `create_practice`, `add_practice_member` |
+| **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
+| **`20261201000013_crm_functions`** | Contact normalisation, audit and consent triggers, `upsert_patient_from_payload`, `resolve_patient_match_review`, `record_consent`, `consent_status`, `search_patients`, `patient_timeline`, `export_patient_data`, `erase_patient`; `ingest_inbound_message` / `apply_ai_decision` / `purge_expired_data` updated |
 
-## Tables
+Migrations 1–9 were written for the salon-era product. Migration 10 renames `salons → practices`, `salon_members → practice_members`, `salon_settings → practice_settings` and every `salon_id → practice_id`, creates one organisation (same id as the practice) and one primary location per existing practice, maps roles (`owner → organisation_owner`, `admin → practice_manager`, `staff → receptionist`) and renames the handover reason `allergy_or_reaction → clinical_concern`. `tests/db/migration-backfill.test.ts` builds a salon-era database, migrates it and checks nothing is lost.
 
-All tables use UUID primary keys and `timestamptz`. Salon-owned tables carry `salon_id` with `ON DELETE CASCADE`.
+## Tenancy and access tables
 
 | Table | Purpose | Notable constraints |
 |---|---|---|
-| `users` | Profile row for each `auth.users` account (created by trigger) | PK references `auth.users` |
-| `salons` | Business profile, structured UK address (`address_line1/2`, `city`, `postcode`), phone (E.164 +44), opening hours (JSON), timezone, currency | `category` in nails, lashes_brows, hair, beauty, other |
-| `salon_members` | Who belongs to which salon | role in owner/admin/staff; unique (salon_id, user_id) |
-| `salon_settings` | AI on/off, policies, booking instructions, notification emails, retention days | 1:1 with salon |
-| `whatsapp_accounts` | Connected WhatsApp number | unique salon_id, unique phone_number_id; token stored encrypted |
-| `customers` | One per WhatsApp number per salon; opt-out flag | unique (salon_id, wa_id) |
-| `conversations` | One thread per customer; AI pause flag, collected appointment draft, 24h-window timestamp, inbox preview | unique (salon_id, customer_id) |
-| `messages` | Inbound/outbound messages with delivery status and AI metadata | unique (salon_id, wa_message_id); unique AI reply per inbound |
-| `services` | Name, category, description, price, duration, active flag; full-text index | price >= 0, duration 5–600 |
-| `faqs` | Question/answer; full-text index | |
-| `appointment_requests` | Collected request | status in PENDING, CONTACTED, CONFIRMED, DECLINED, CANCELLED (default PENDING) |
-| `handoffs` | Human-handover cases | reason enum; one **open** handoff per conversation |
-| `webhook_events` | Dedupe log of Meta events | unique (source, event_id) |
-| `jobs` | Background work queue | unique dedupe_key; status pending/processing/completed/failed/dead |
+| `organisations` | The group / legal owner | name 1–120 chars |
+| `organisation_members` | Organisation owners | role = `organisation_owner`; unique (organisation, user) |
+| `practices` | A dental practice (name, timezone, currency) | `organisation_id` not null |
+| `locations` | A site: structured UK address, phone (+44), email, website, opening hours | exactly one `is_primary` per practice (unique partial index); name unique per practice (case-insensitive); postcode and phone format checks; unique `(practice_id, id)` for composite FKs |
+| `practice_members` | Practice staff | role in practice_manager/dentist/receptionist/admin_staff; `status` active/suspended; `all_locations`; a practice manager must have `all_locations`; unique (practice, user) |
+| `practice_member_locations` | Location restriction for a member | composite FKs to `practice_members(practice_id,id)` and `locations(practice_id,id)`: a restriction can only name this practice's locations |
+| `roles`, `permissions`, `role_permissions` | The permission matrix (reference data, read-only to users) | mirrored by `src/lib/auth/permissions.ts` |
+| `users` | Profile row per `auth.users` account | |
+| `practice_settings` | AI on/off, policies, notification emails, retention days, knowledge version | 1:1 with practice |
+
+## Data tables (practice-scoped)
+
+All carry `practice_id` with `ON DELETE CASCADE`.
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `whatsapp_accounts` | Connected WhatsApp number | unique practice, unique `phone_number_id`; token encrypted |
+| `patients` | A person known to the practice (enquiry, active, inactive, archived). Structured name, date of birth, `source` (whatsapp, manual, csv_import, pms_sync), fast stop flag `opted_out` | `wa_id` optional (unique per practice when set); unique (practice, id); must have some identity; DOB ≥ 1900 |
+| `conversations` | One thread per patient | composite FK to patients |
+| `messages` | Inbound/outbound with delivery status and AI metadata | composite FK to conversations; unique wamid; one AI reply per inbound |
+| `services`, `faqs`, `knowledge_entries` | Knowledge (draft/published) | full-text search vectors |
+| `appointment_requests` | Collected request (always starts `PENDING`) | composite FK to patients; **a request is not a booking** |
+| `handoffs` | Human-handover cases | reason in human_request, complaint, refund, clinical_concern, urgent_clinical, low_confidence, change_or_cancel, other; one open per conversation |
+| `webhook_events`, `jobs` | Dedupe log; background queue | service role only |
+
+## Permissions
+
+`organisation_owner`: all. `practice_manager`: all except `organisation.manage`. Others:
+
+| Permission | dentist | receptionist | admin staff |
+|---|:-:|:-:|:-:|
+| knowledge.view | ✓ | ✓ | ✓ |
+| conversations.view | ✓ | ✓ | ✓ |
+| conversations.reply / manage | | ✓ | |
+| patients.view / edit | ✓ | ✓ | ✓ |
+| appointments.view | ✓ | ✓ | ✓ |
+| appointments.manage | | ✓ | |
+| documents.view / upload | ✓ | ✓ | ✓ |
+| documents.clinical | ✓ | | |
+| knowledge.edit / publish, practice.manage, members.manage, locations.manage, automations.manage, integrations.manage, **patients.export, patients.delete, audit.view** | | | |
+
+Permissions still "reserved" (`documents.*`, `automations.manage`, `integrations.manage`) exist so the matrix is designed once; they are enforced when their module ships. `patients.export`, `patients.delete` and `audit.view` are enforced from Phase 2.
 
 ## Row Level Security summary
 
-| Table | Members can | Roles |
-|---|---|---|
-| salons | read; update category, timezone and currency only | owner, admin. Business details change through a draft, then publish |
-| salon_members | read team | insert/update/delete: owner only, never the `owner` role |
-| salon_settings | read; update AI switch, notification and retention settings; write `draft` | owner, admin. Policies change through a draft, then publish |
-| services, faqs, knowledge_entries | read; create (always starts as a draft); write the `draft` column; delete | owner, admin. **Live columns and `status` cannot be written by browser sessions**; `publish_knowledge` promotes drafts |
-| conversations | read; update pause/status/unread only | any member |
-| appointment_requests | read; update **status only** | any member |
-| handoffs | read; update status/resolution | any member |
-| customers, messages | read only | server writes via service role |
-| whatsapp_accounts | read status columns only (token not granted) | server writes |
-| webhook_events, jobs | nothing | service role only |
-| anon | nothing on any table | |
+Policies call `is_practice_member(practice_id)` or `has_practice_permission(practice_id, permission)`. Both treat an **active** `practice_members` row or organisation ownership as access; suspended members have none.
 
-Column-level grants block edits to `salon_id`, customer details on requests, and anything not listed above. The test suite in `tests/db/rls.test.ts` (66 tests) covers cross-salon reads, writes, deletes, column grants, anonymous access, roles, dedupe constraints, job claiming and retention.
+| Table | Read | Write |
+|---|---|---|
+| organisations | members of the organisation | `organisation.manage`: name only |
+| organisation_members | members of the organisation | nobody (RPC only) |
+| practices | `is_practice_member` | `practice.manage`: timezone, currency (name is knowledge → publish) |
+| locations | `is_practice_member` | `locations.manage`, **non-primary only**; primary changes only through `publish_knowledge()` |
+| practice_members | `is_practice_member` | `members.manage`, **never your own row**; only role/location scope/status; insert only via `add_practice_member()` |
+| practice_member_locations | `is_practice_member` | `members.manage`, never your own |
+| practice_settings | `is_practice_member` | `practice.manage` |
+| patients | `patients.view` | `patients.edit`: first/last/preferred name, date of birth, status only. Creation through `upsert_patient_from_payload`; `wa_id`, `source`, `opted_out` never user-writable |
+| conversations / messages / handoffs | `conversations.view` | conversations & handoffs status: `conversations.manage` |
+| services, faqs, knowledge_entries | `knowledge.view` | `knowledge.edit`: insert as draft, write `draft` column, delete; live columns never |
+| appointment_requests | `appointments.view` | status only: `appointments.manage` |
+| whatsapp_accounts | `is_practice_member`, status columns only | server only |
+| webhook_events, jobs | nobody | service role |
+| anon | nothing on any table or function | |
 
 ## Functions
 
-- `create_salon_with_owner(...)` creates salon + owner membership + settings for `auth.uid()`; fails if the user already has a salon.
-- `claim_jobs(limit, job_id)` atomic job claim; service role only.
-- `search_faqs(salon_id, query, limit)` full-text ranked FAQ lookup (security invoker, so RLS applies).
-- `dashboard_summary(salon_id)` counts for the overview.
-- `ingest_inbound_message(...)` one transaction: webhook-event dedupe, customer upsert, conversation upsert, message insert, conversation summary and unread count, processing job. Returns `{duplicate: true}` for repeats. Service role only.
-- `record_message_status(...)` delivery receipts; status only moves forward (queued, sent, delivered, read); duplicates ignored. Service role only.
-- `queue_outbound_message(...)` creates the outbound message and its send job; checks the conversation belongs to the salon; idempotent per inbound message for AI replies. Service role only.
-- `apply_ai_decision(...)` applies an AI turn atomically and idempotently (a retry returns the existing reply and does nothing else). Appointment requests are always created `PENDING`. Service role only.
-- `purge_expired_data()` deletes conversations older than each salon's `data_retention_days`, orphaned customers, and old webhook/job rows; service role only.
+Signed-in users: `create_organisation_with_practice` (first onboarding; refused if the user already belongs anywhere), `create_practice` (organisation owner adds a practice with its primary location), `add_practice_member(practice, email, role, location_ids)` (existing accounts only; `members.manage`), `publish_knowledge` (`knowledge.publish`), `discard_knowledge_drafts` (`knowledge.edit`), `search_knowledge`, `search_faqs`, `dashboard_summary`, and the read-only helpers `is_practice_member`, `has_practice_permission`, `is_organisation_member`, `has_organisation_permission`, `can_access_location`, `shares_practice_with`.
 
-## Knowledge Centre data model (migration 9)
+Service role only: `ingest_inbound_message`, `record_message_status`, `queue_outbound_message`, `apply_ai_decision`, `claim_jobs`, `purge_expired_data`. Each does its whole job in one transaction and checks that the conversation belongs to the practice it is given.
 
-No tables were duplicated. The live (published) content stays in the existing tables:
+## Patient CRM tables (Phase 2)
 
-| Content | Table | Draft mechanism |
+All practice-scoped with composite `(practice_id, patient_id)` foreign keys (cascade on patient deletion), except `audit_logs`.
+
+| Table | Purpose | Notable rules |
 |---|---|---|
-| Services, FAQs | `services`, `faqs` | `status` (`draft` = never published, `published`) and `draft` jsonb holding pending edits to a published row |
-| Custom information (information, promotions, instructions) | `knowledge_entries` (new) | Same |
-| Business details, opening hours, parking | `salons` and `salon_settings.parking_directions` | `salon_settings.draft` -> `business` |
-| Policies, payment methods, preparation, greeting | `salon_settings` | `salon_settings.draft` -> `policies` |
+| `patient_contacts` | Mobile, phone, email | `normalised_value` set by trigger (digits with country code / lower-case email); unique per (patient, kind, value); one primary per kind; users' rows always `source = manual`; the WhatsApp number is mirrored here (`source = whatsapp`) |
+| `patient_preferences` | Channel, language, preferred location, administrative contact notes | 1:1; **no clinical information** |
+| `patient_external_ids` | PMS identifier per system, source of truth, sync status, last sync, last error | unique (practice, system, id) and (patient, system); users cannot write |
+| `consent_records` | **Append-only consent ledger** (purpose × channel, granted/withdrawn, source, evidence, who, when) | a grant needs a patient-evidence source *and* written evidence; there is no import/sync source, so imported data can never grant; update is blocked for everyone; `all_messages` withdrawal sets `patients.opted_out` |
+| `leads`, `lead_activities` | Enquiries and their notes/calls/status changes | new WhatsApp patients get a lead; assignee must have practice access; activities are append-only |
+| `follow_up_tasks` | Staff work queue | `dedupe_key` makes automated creation idempotent; completion records who/when; handovers and appointment requests create tasks |
+| `audit_logs` | Who did what, to which record, when | **no foreign keys**, no values stored (field names and ids only), immutable (update/delete/truncate blocked even for the service role), readable with `audit.view` |
+| `patient_match_reviews` | Uncertain matches between an incoming record and existing patients | written by the server; resolved through `resolve_patient_match_review`; the incoming record is cleared on resolution |
 
-- The AI reads only `status = 'published'` rows and the live columns. `publish_knowledge(salon)` applies every pending draft in one transaction; any CHECK violation aborts the whole publish. `discard_knowledge_drafts(salon)` deletes never-published rows and clears pending edits. Both are `SECURITY DEFINER` with an owner/admin check inside.
-- A trigger forces rows inserted by signed-in users to `draft`; rows inserted by the server (service role) stay `published`, so seeds and the simulator are unaffected.
-- `salon_settings` records `knowledge_version`, `knowledge_published_at` and `knowledge_published_by`. Each row's `updated_at` records when it last changed.
-- `search_knowledge(salon, terms[], limit)` ranks published services, FAQs and active, unexpired custom information by OR-matching stemmed terms (the app passes the customer's words, synonyms and recent context). Terms are validated against `^[a-z0-9]{2,30}$`. Search vectors are weighted: name and the owner's keywords highest.
-- `apply_ai_decision` v2 takes `p_pause_ai`. Sensitive handovers pause the AI; "information not available" follow-ups do not.
+Row-level audit triggers cover patients, contacts, preferences, external ids, consent, memberships and review resolution; `record_audit_event` records reads (`patient.view`) and exports; `apply_ai_decision` marks its writes as actor `ai`.
+
+Decisions: patients are **practice-wide** (location restriction applies to location-scoped data such as appointments and documents); merging two existing patients is **not implemented** (it would mean re-pointing an append-only ledger); review resolution links an *incoming record* to an existing patient (blank fields only) or creates a new patient.
+
+## Planned tables (not created yet; each arrives with the workflow that needs it)
+
+Phase 3: `knowledge_categories`, `knowledge_items` (versions, scope, effective/expiry), `treatments`, `pricing`. Phase 4: `email_accounts`, `message_templates`. Phase 5: `automation_rules`, `campaigns`, `campaign_enrolments`. Phase 6: `appointment_types`, `resources`, `staff_members`, `availability`, `appointments`, `waiting_list`. Phase 7: `document_categories`, `patient_documents`, `document_access_logs`, `retention_policies`, `integrations`, `external_record_mappings`, `sync_jobs`. See BUILD_PLAN.md.

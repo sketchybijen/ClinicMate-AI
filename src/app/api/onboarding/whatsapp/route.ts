@@ -1,4 +1,4 @@
-import { requireSalonContext } from "@/lib/api/auth";
+import { requirePracticeContext } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { ok, readJson, toErrorResponse } from "@/lib/api/response";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +9,7 @@ import { connectWhatsAppSchema } from "@/lib/validation/whatsapp";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/onboarding/whatsapp — connect (or replace) the salon's WhatsApp number by hand.
+ * POST /api/onboarding/whatsapp — connect (or replace) the practice's WhatsApp number by hand.
  * (The one-click flow lives in ./embedded.)
  *
  * Live mode: the credentials are checked against Meta before saving; the connection is
@@ -21,11 +21,11 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   try {
-    const { salonId } = await requireSalonContext({ roles: ["owner", "admin"] });
+    const { practiceId } = await requirePracticeContext({ permission: "integrations.manage" });
     const input = connectWhatsAppSchema.parse(await readJson(req));
     const db = createSupabaseAdminClient();
 
-    await assertNumberAvailable(db, salonId, input.phoneNumberId);
+    await assertNumberAvailable(db, practiceId, input.phoneNumberId);
 
     const mode = whatsappMode();
     let status: "connected" | "pending" = "pending";
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     }
 
     await saveWhatsAppAccount(db, {
-      salonId, phoneNumberId: input.phoneNumberId, wabaId: input.wabaId ?? null, displayPhoneNumber,
+      practiceId, phoneNumberId: input.phoneNumberId, wabaId: input.wabaId ?? null, displayPhoneNumber,
       accessToken: input.accessToken, status, note, connectedVia: "manual",
     });
 
