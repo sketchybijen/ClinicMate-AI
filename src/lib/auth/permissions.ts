@@ -31,6 +31,7 @@ export const PERMISSIONS = [
   "knowledge.view",
   "knowledge.edit",
   "knowledge.publish",
+  "knowledge.clinical_review",
   "conversations.view",
   "conversations.reply",
   "conversations.manage",
@@ -53,9 +54,10 @@ const ALL: readonly Permission[] = PERMISSIONS;
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   organisation_owner: ALL,
-  practice_manager: ALL.filter((p) => p !== "organisation.manage"),
+  // A manager who is not a clinician does not confirm clinical wording.
+  practice_manager: ALL.filter((p) => p !== "organisation.manage" && p !== "knowledge.clinical_review"),
   dentist: [
-    "knowledge.view", "conversations.view", "patients.view", "patients.edit", "appointments.view",
+    "knowledge.view", "knowledge.clinical_review", "conversations.view", "patients.view", "patients.edit", "appointments.view",
     "documents.view", "documents.upload", "documents.clinical",
   ],
   receptionist: [

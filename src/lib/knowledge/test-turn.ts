@@ -75,6 +75,8 @@ export async function runTestTurn(input: TestTurnInput) {
       services: knowledge.services.length,
       faqs: knowledge.faqs.map((f) => f.question),
       notes: (knowledge.entries ?? []).map((e) => e.title),
+      /** Preview only: items that exist but are NOT used by the assistant, and why. */
+      notUsed: knowledge.notUsed ?? [],
     },
     engine: { provider: provider.name, model: provider.model, promptVersion: RECEPTIONIST_PROMPT.version, modelCalled: decision.meta.model_called !== false },
     knowledgeSource: input.preview ? "published + unpublished changes (preview)" : "published only",

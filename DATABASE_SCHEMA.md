@@ -15,6 +15,8 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261130000010_dental_tenancy`** | Organisations, locations, roles/permissions, salon→practice rename and backfill, new RLS, composite FKs |
 | **`20261130000011_dental_functions`** | All functions recreated under practice naming; onboarding, `create_practice`, `add_practice_member` |
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
+| **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
+| **`20261202000015_knowledge_v2_functions`** | `ai_knowledge_items`, `ai_services`, `search_knowledge`, `publish_knowledge`, `discard_knowledge_drafts`, `publish_shared_knowledge`, `discard_shared_knowledge_drafts`, `review_knowledge_item`, `restore_knowledge_version` |
 | **`20261201000013_crm_functions`** | Contact normalisation, audit and consent triggers, `upsert_patient_from_payload`, `resolve_patient_match_review`, `record_consent`, `consent_status`, `search_patients`, `patient_timeline`, `export_patient_data`, `erase_patient`; `ingest_inbound_message` / `apply_ai_decision` / `purge_expired_data` updated |
 
 Migrations 1–9 were written for the salon-era product. Migration 10 renames `salons → practices`, `salon_members → practice_members`, `salon_settings → practice_settings` and every `salon_id → practice_id`, creates one organisation (same id as the practice) and one primary location per existing practice, maps roles (`owner → organisation_owner`, `admin → practice_manager`, `staff → receptionist`) and renames the handover reason `allergy_or_reaction → clinical_concern`. `tests/db/migration-backfill.test.ts` builds a salon-era database, migrates it and checks nothing is lost.
@@ -31,7 +33,7 @@ Migrations 1–9 were written for the salon-era product. Migration 10 renames `s
 | `practice_member_locations` | Location restriction for a member | composite FKs to `practice_members(practice_id,id)` and `locations(practice_id,id)`: a restriction can only name this practice's locations |
 | `roles`, `permissions`, `role_permissions` | The permission matrix (reference data, read-only to users) | mirrored by `src/lib/auth/permissions.ts` |
 | `users` | Profile row per `auth.users` account | |
-| `practice_settings` | AI on/off, policies, notification emails, retention days, knowledge version | 1:1 with practice |
+| `practice_settings` | AI on/off, notification emails, retention days, knowledge version, a pending practice name (`draft`) | 1:1 with practice |
 
 ## Data tables (practice-scoped)
 
@@ -43,7 +45,7 @@ All carry `practice_id` with `ON DELETE CASCADE`.
 | `patients` | A person known to the practice (enquiry, active, inactive, archived). Structured name, date of birth, `source` (whatsapp, manual, csv_import, pms_sync), fast stop flag `opted_out` | `wa_id` optional (unique per practice when set); unique (practice, id); must have some identity; DOB ≥ 1900 |
 | `conversations` | One thread per patient | composite FK to patients |
 | `messages` | Inbound/outbound with delivery status and AI metadata | composite FK to conversations; unique wamid; one AI reply per inbound |
-| `services`, `faqs`, `knowledge_entries` | Knowledge (draft/published) | full-text search vectors |
+| `services`, `knowledge_items` | Knowledge (see below) | full-text search vectors |
 | `appointment_requests` | Collected request (always starts `PENDING`) | composite FK to patients; **a request is not a booking** |
 | `handoffs` | Human-handover cases | reason in human_request, complaint, refund, clinical_concern, urgent_clinical, low_confidence, change_or_cancel, other; one open per conversation |
 | `webhook_events`, `jobs` | Dedupe log; background queue | service role only |
@@ -75,13 +77,14 @@ Policies call `is_practice_member(practice_id)` or `has_practice_permission(prac
 | organisations | members of the organisation | `organisation.manage`: name only |
 | organisation_members | members of the organisation | nobody (RPC only) |
 | practices | `is_practice_member` | `practice.manage`: timezone, currency (name is knowledge → publish) |
-| locations | `is_practice_member` | `locations.manage`, **non-primary only**; primary changes only through `publish_knowledge()` |
+| locations | `is_practice_member` | `locations.manage`: create (name + draft), rename, activate/deactivate, write `draft`; **address, phone, email, website and hours change only through `publish_knowledge()`, for every location** |
 | practice_members | `is_practice_member` | `members.manage`, **never your own row**; only role/location scope/status; insert only via `add_practice_member()` |
 | practice_member_locations | `is_practice_member` | `members.manage`, never your own |
 | practice_settings | `is_practice_member` | `practice.manage` |
 | patients | `patients.view` | `patients.edit`: first/last/preferred name, date of birth, status only. Creation through `upsert_patient_from_payload`; `wa_id`, `source`, `opted_out` never user-writable |
 | conversations / messages / handoffs | `conversations.view` | conversations & handoffs status: `conversations.manage` |
-| services, faqs, knowledge_entries | `knowledge.view` | `knowledge.edit`: insert as draft, write `draft` column, delete; live columns never |
+| knowledge_items, services | practice scope: `knowledge.view`; organisation-shared items: any member of the organisation | practice scope: `knowledge.edit`; shared: `organisation.manage`. Insert (always a draft), write `draft`, switch `ai_visible`, archive. **Live columns, `status = published` and the clinical-review columns are never user-writable.** Delete only never-published drafts |
+| knowledge_versions, knowledge_publications | as above | nobody (written by the publish functions; append-only) |
 | appointment_requests | `appointments.view` | status only: `appointments.manage` |
 | whatsapp_accounts | `is_practice_member`, status columns only | server only |
 | webhook_events, jobs | nobody | service role |
@@ -89,7 +92,7 @@ Policies call `is_practice_member(practice_id)` or `has_practice_permission(prac
 
 ## Functions
 
-Signed-in users: `create_organisation_with_practice` (first onboarding; refused if the user already belongs anywhere), `create_practice` (organisation owner adds a practice with its primary location), `add_practice_member(practice, email, role, location_ids)` (existing accounts only; `members.manage`), `publish_knowledge` (`knowledge.publish`), `discard_knowledge_drafts` (`knowledge.edit`), `search_knowledge`, `search_faqs`, `dashboard_summary`, and the read-only helpers `is_practice_member`, `has_practice_permission`, `is_organisation_member`, `has_organisation_permission`, `can_access_location`, `shares_practice_with`.
+Signed-in users: `create_organisation_with_practice` (first onboarding; refused if the user already belongs anywhere), `create_practice` (organisation owner adds a practice with its primary location), `add_practice_member(practice, email, role, location_ids)` (existing accounts only; `members.manage`), `publish_knowledge(practice, note)` (`knowledge.publish`), `discard_knowledge_drafts` (`knowledge.edit`), `publish_shared_knowledge` / `discard_shared_knowledge_drafts` (organisation owners), `review_knowledge_item` (`knowledge.clinical_review`), `restore_knowledge_version` (restores into the draft), `ai_knowledge_items`, `ai_services`, `search_knowledge`, `dashboard_summary`, and the read-only helpers `is_practice_member`, `has_practice_permission`, `is_organisation_member`, `has_organisation_permission`, `can_access_location`, `shares_practice_with`.
 
 Service role only: `ingest_inbound_message`, `record_message_status`, `queue_outbound_message`, `apply_ai_decision`, `claim_jobs`, `purge_expired_data`. Each does its whole job in one transaction and checks that the conversation belongs to the practice it is given.
 
@@ -112,6 +115,21 @@ Row-level audit triggers cover patients, contacts, preferences, external ids, co
 
 Decisions: patients are **practice-wide** (location restriction applies to location-scoped data such as appointments and documents); merging two existing patients is **not implemented** (it would mean re-pointing an append-only ledger); review resolution links an *incoming record* to an existing patient (blank fields only) or creates a new patient.
 
+## Knowledge Centre v2 (Phase 3)
+
+| Table | Purpose | Notable rules |
+|---|---|---|
+| `knowledge_categories` | 12 reference categories: practice information, opening hours and locations, treatments, services, pricing, clinicians, FAQs, policies, aftercare, preparation, payment options, promotions | each is `answer` or `quote_only` (treatments, aftercare and preparation are quote-only) |
+| `knowledge_items` | One table for all text knowledge. Scope: **organisation-shared** (`practice_id` null), **practice**, or **location** override | status draft / published / archived; `draft` jsonb for pending edits; effective and expiry dates; `ai_visible`; `slot` for single-value items (one live per slot and scope; a narrower scope with the same slot overrides); `overrides_item_id` (narrower scope, same category, same organisation, own practice; checked by trigger); created-by / updated-by; `version_no`; clinical-review columns |
+| `services` | Structured treatments/services and prices | same controls as items: draft, archive, dates, `ai_visible`, optional `location_id` and `overrides_service_id` (location prices) |
+| `locations` | gain `draft`, `version_no`, `published_at` | address/phone/hours published like any knowledge |
+| `knowledge_versions` | A snapshot of the content at every publish (item, service, location) | append-only; restore copies a snapshot into the **draft**, never live |
+| `knowledge_publications` | A log of publishes: version, note, counts, who, when | |
+
+**What the assistant may use** is decided in one place (`ai_knowledge_items`, `ai_services`): published, not archived, `ai_visible`, inside its dates, quote-only wording only once a clinician has reviewed it, applicable to the location, and not overridden by a narrower item. `src/lib/knowledge/resolve.ts` is its TypeScript twin (used to explain "why is the assistant not using this?" and to preview drafts); a test keeps them identical. **Clinical wording** (aftercare, preparation, treatment descriptions) is quoted exactly and never extended; editing it withdraws the review until a clinician (dentist or organisation owner) confirms the new wording.
+
+Migration 14 moved FAQs, custom entries and the policy columns into items (policies become slot items such as `cancellation_policy`; parking directions become a location-scoped item), kept pending edits as drafts, started version history at 1 for everything live, and dropped `faqs`, `knowledge_entries` and the old columns. `tests/db/migration-backfill.test.ts` checks it against a salon-era database.
+
 ## Planned tables (not created yet; each arrives with the workflow that needs it)
 
-Phase 3: `knowledge_categories`, `knowledge_items` (versions, scope, effective/expiry), `treatments`, `pricing`. Phase 4: `email_accounts`, `message_templates`. Phase 5: `automation_rules`, `campaigns`, `campaign_enrolments`. Phase 6: `appointment_types`, `resources`, `staff_members`, `availability`, `appointments`, `waiting_list`. Phase 7: `document_categories`, `patient_documents`, `document_access_logs`, `retention_policies`, `integrations`, `external_record_mappings`, `sync_jobs`. See BUILD_PLAN.md.
+Phase 4: `email_accounts`, `message_templates`. Phase 5: `automation_rules`, `campaigns`, `campaign_enrolments`. Phase 6: `appointment_types`, `resources`, `staff_members`, `availability`, `appointments`, `waiting_list`. Phase 7: `document_categories`, `patient_documents`, `document_access_logs`, `retention_policies`, `integrations`, `external_record_mappings`, `sync_jobs`. See BUILD_PLAN.md.

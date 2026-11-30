@@ -11,7 +11,7 @@ describe("permission matrix invariants", () => {
 
   it("the organisation owner has everything; the practice manager everything except organisation.manage", () => {
     expect([...ROLE_PERMISSIONS.organisation_owner].sort()).toEqual([...PERMISSIONS].sort());
-    expect(PERMISSIONS.filter((p) => !roleHasPermission("practice_manager", p))).toEqual(["organisation.manage"]);
+    expect(PERMISSIONS.filter((p) => !roleHasPermission("practice_manager", p)).sort()).toEqual(["knowledge.clinical_review", "organisation.manage"]);
   });
 
   it("administrative powers belong to managers and owners only", () => {
@@ -26,6 +26,10 @@ describe("permission matrix invariants", () => {
 
   it("nobody but managers and owners can export or erase patient data", () => {
     for (const p of ["patients.export", "patients.delete"] as const) expect(ROLES.filter((r) => roleHasPermission(r, p)).sort()).toEqual(["organisation_owner", "practice_manager"]);
+  });
+
+  it("only clinicians (dentists) and organisation owners confirm clinical wording", () => {
+    expect(ROLES.filter((r) => roleHasPermission(r, "knowledge.clinical_review")).sort()).toEqual(["dentist", "organisation_owner"]);
   });
 
   it("every role may read knowledge so the team can see what the assistant is told", () => {

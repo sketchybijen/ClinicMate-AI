@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { as } from "./pg";
 import { createReceptionist } from "@/lib/ai/receptionist";
 import type { ReceptionistStore } from "@/lib/ai/receptionist";
-import { formatAddress } from "@/lib/ai/knowledge";
+import { buildKnowledge, itemFromDb, serviceFromDb, type CategoryMap } from "@/lib/ai/knowledge-build";
 import type { AiProvider, ChatMessage, CollectedFields, Knowledge } from "@/lib/ai/types";
 import { processInboundMessage, type InboundContext, type ProcessorStore } from "@/lib/conversation/processor";
 import { deliverOutboundMessage, type DeliveryContext, type DeliveryStore } from "@/lib/whatsapp/delivery";
@@ -101,24 +101,19 @@ export function createPgStores(db: PGlite) {
 
   const receptionist: ReceptionistStore = {
     async loadKnowledge(practiceId, terms): Promise<Knowledge> {
-      const practice = (await svc(db, () => db.query<{ name: string; address_line1: string | null; address_line2: string | null; city: string | null; postcode: string | null; phone: string | null; email: string | null; website: string | null; timezone: string; currency: string; opening_hours: Knowledge["practice"]["openingHours"] }>("select p.name, p.timezone, p.currency, l.address_line1, l.address_line2, l.city, l.postcode, l.phone, l.email, l.website, l.opening_hours from practices p join locations l on l.practice_id = p.id and l.is_primary where p.id = $1", [practiceId]))).rows[0];
-      const st = (await svc(db, () => db.query<Record<string, string | null>>("select * from practice_settings where practice_id = $1", [practiceId]))).rows[0];
-      const services = (await svc(db, () => db.query<{ id: string; name: string; category: string | null; description: string | null; price_cents: number | null; price_is_from: boolean; duration_minutes: number | null; additional_info: string | null; keywords: string | null }>("select * from services where practice_id = $1 and is_active and status = 'published' order by sort_order, name", [practiceId]))).rows;
-      const hits = (await svc(db, () => db.query<{ kind: string; id: string }>("select kind, id from public.search_knowledge($1, $2::text[], 6)", [practiceId, terms]))).rows;
-      const faqs = (await svc(db, () => db.query<{ id: string; question: string; answer: string; keywords: string | null }>("select id, question, answer, keywords from faqs where practice_id = $1 and is_active and status = 'published' order by sort_order", [practiceId]))).rows;
-      const entries = (await svc(db, () => db.query<{ id: string; kind: string; title: string; body: string; keywords: string | null }>("select id, kind, title, body, keywords from knowledge_entries where practice_id = $1 and is_active and status = 'published' and (expires_on is null or expires_on >= current_date) order by sort_order limit 10", [practiceId]))).rows;
-      const faqOrder = [...new Set([...hits.filter((h) => h.kind === "faq").map((h) => h.id), ...faqs.map((f) => f.id)])].slice(0, 6);
-      const entryHits = new Set(hits.filter((h) => h.kind === "entry").map((h) => h.id));
-      return {
-        practice: { name: practice.name, address: formatAddress({ addressLine1: practice.address_line1, addressLine2: practice.address_line2, city: practice.city, postcode: practice.postcode }), phone: practice.phone, email: practice.email, website: practice.website, timezone: practice.timezone, currency: practice.currency, openingHours: practice.opening_hours },
-        settings: {
-          greetingMessage: st.greeting_message, cancellationPolicy: st.cancellation_policy, depositPolicy: st.deposit_policy, bookingInstructions: st.booking_instructions,
-          lateArrivalPolicy: st.late_arrival_policy, refundPolicy: st.refund_policy, paymentMethods: st.payment_methods, appointmentPreparation: st.appointment_preparation, parkingDirections: st.parking_directions,
-        },
-        services: services.map((r) => ({ id: r.id, name: r.name, category: r.category, description: r.description, priceCents: r.price_cents, priceIsFrom: r.price_is_from, durationMinutes: r.duration_minutes, additionalInfo: r.additional_info, keywords: r.keywords })),
-        faqs: faqOrder.map((id) => faqs.find((f) => f.id === id)!).map((f) => ({ question: f.question, answer: f.answer, keywords: f.keywords })),
-        entries: entries.filter((e) => e.kind !== "info" || entryHits.has(e.id)).map((e) => ({ title: e.title, body: e.body, kind: e.kind, keywords: e.keywords })),
-      };
+      // Mirrors src/lib/database/ai.ts (published mode): the database functions decide what is usable.
+      const practice = (await svc(db, () => db.query<{ name: string; timezone: string; currency: string; address_line1: string | null; address_line2: string | null; city: string | null; postcode: string | null; phone: string | null; email: string | null; website: string | null; opening_hours: unknown; location_id: string }>("select p.name, p.timezone, p.currency, l.id as location_id, l.address_line1, l.address_line2, l.city, l.postcode, l.phone, l.email, l.website, l.opening_hours from practices p join locations l on l.practice_id = p.id and l.is_primary where p.id = $1", [practiceId]))).rows[0];
+      const cats = (await svc(db, () => db.query<{ key: string; label: string; ai_handling: "answer" | "quote_only" }>("select key, label, ai_handling from knowledge_categories"))).rows;
+      const categories: CategoryMap = Object.fromEntries(cats.map((c) => [c.key, { label: c.label, aiHandling: c.ai_handling }]));
+      const itemRows = (await svc(db, () => db.query<Record<string, unknown>>("select i.*, i.effective_from::text as effective_from, i.expires_on::text as expires_on, i.clinically_reviewed_on::text as clinically_reviewed_on from public.ai_knowledge_items($1, $2) i", [practiceId, practice.location_id]))).rows;
+      const serviceRows = (await svc(db, () => db.query<Record<string, unknown>>("select s.*, s.effective_from::text as effective_from, s.expires_on::text as expires_on from public.ai_services($1, $2) s", [practiceId, practice.location_id]))).rows;
+      const hits = (await svc(db, () => db.query<{ kind: string; id: string }>("select kind, id from public.search_knowledge($1, $2, $3::text[], 6)", [practiceId, practice.location_id, terms]))).rows;
+      return buildKnowledge({
+        practice: { name: practice.name, timezone: practice.timezone, currency: practice.currency },
+        location: { addressLine1: practice.address_line1, addressLine2: practice.address_line2, city: practice.city, postcode: practice.postcode, phone: practice.phone, email: practice.email, website: practice.website, openingHours: practice.opening_hours },
+        items: itemRows.map((r) => itemFromDb(r, categories)), services: serviceRows.map((r) => serviceFromDb(r)),
+        rankedItemIds: hits.filter((h) => h.kind === "item").map((h) => h.id),
+      });
     },
     async loadConversation(practiceId, conversationId) {
       const c = await svc(db, () => db.query<{ collected_fields: CollectedFields }>("select collected_fields from conversations where id = $1 and practice_id = $2", [conversationId, practiceId]));
@@ -132,12 +127,36 @@ export function createPgStores(db: PGlite) {
   return { ingest, processor, delivery, jobs, receptionist };
 }
 
+/** A knowledge_items row to seed (inserted by the server, so `status` defaults to published). */
+export interface SeedItem {
+  category: string; title: string; body: string; slot?: string; keywords?: string; data?: Record<string, unknown>;
+  status?: "draft" | "published" | "archived"; aiVisible?: boolean; effectiveFrom?: string; expiresOn?: string;
+  /** Clinically reviewed today (quote-only categories are unused until reviewed). */
+  reviewed?: boolean;
+  /** null/undefined = practice-wide; "shared" = organisation-shared (no practice); a location id = location item. */
+  scope?: "shared" | { locationId: string }; overridesItemId?: string; draft?: Record<string, unknown>; sortOrder?: number;
+}
+
+export async function insertItem(db: PGlite, organisationId: string, practiceId: string, it: SeedItem, order = 0): Promise<string> {
+  const r = await svcQuery(db, `insert into knowledge_items
+    (organisation_id, practice_id, location_id, category, slot, title, body, keywords, data, status, draft, ai_visible, effective_from, expires_on,
+     clinically_reviewed_on, overrides_item_id, sort_order, version_no, published_at)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18,$19) returning id`,
+    [organisationId, it.scope === "shared" ? null : practiceId, it.scope && it.scope !== "shared" ? it.scope.locationId : null, it.category, it.slot ?? null,
+      it.title, it.body, it.keywords ?? null, JSON.stringify(it.data ?? {}), it.status ?? "published", it.draft ? JSON.stringify(it.draft) : null,
+      it.aiVisible ?? true, it.effectiveFrom ?? null, it.expiresOn ?? null, it.reviewed ? new Date().toISOString().slice(0, 10) : null,
+      it.overridesItemId ?? null, it.sortOrder ?? order, (it.status ?? "published") === "published" ? 1 : 0, (it.status ?? "published") === "published" ? new Date().toISOString() : null]);
+  return (r.rows[0] as { id: string }).id;
+}
+
 /** Adds a practice's knowledge and WhatsApp number to a practice created with createPracticeWithOwner. */
 export async function seedPractice(db: PGlite, practiceId: string, opts: {
   name: string; phoneNumberId: string;
   services?: { name: string; price?: number | null; from?: boolean; duration?: number; description?: string; category?: string; keywords?: string; info?: string }[];
   faqs?: { q: string; a: string; keywords?: string }[];
   entries?: { kind?: string; title: string; body: string; keywords?: string; expires?: string }[];
+  /** Knowledge Centre v2 items (any category, scope, lifecycle): see SeedItem. */
+  items?: SeedItem[];
   settings?: Partial<{ cancellation_policy: string; deposit_policy: string; late_arrival_policy: string; refund_policy: string; payment_methods: string; appointment_preparation: string; parking_directions: string; ai_enabled: boolean }>;
   hours?: unknown; address?: { line1: string; city: string; postcode: string }; connect?: boolean;
 }) {
@@ -148,17 +167,33 @@ export async function seedPractice(db: PGlite, practiceId: string, opts: {
     [practiceId, opts.address?.line1 ?? "12 High Street", opts.address?.city ?? "Leeds", opts.address?.postcode ?? "LS1 4AB",
       JSON.stringify(opts.hours ?? { mon: { open: "09:00", close: "17:30" }, sat: { open: "09:00", close: "16:00" }, sun: { closed: true } })]);
   const s = opts.settings ?? {};
-  await db.query(`update practice_settings set cancellation_policy = $2, deposit_policy = $3, ai_enabled = $4, late_arrival_policy = $5, refund_policy = $6,
-                  payment_methods = $7, appointment_preparation = $8, parking_directions = $9 where practice_id = $1`,
-    [practiceId, s.cancellation_policy ?? null, s.deposit_policy ?? null, s.ai_enabled ?? true, s.late_arrival_policy ?? null, s.refund_policy ?? null,
-      s.payment_methods ?? null, s.appointment_preparation ?? null, s.parking_directions ?? null]);
+  await db.query("update practice_settings set ai_enabled = $2 where practice_id = $1", [practiceId, s.ai_enabled ?? true]);
+  const orgId = (await db.query<{ organisation_id: string }>("select organisation_id from practices where id = $1", [practiceId])).rows[0].organisation_id;
   // Inserted as the server (service role), so these rows are PUBLISHED, exactly like content a practice has published.
   for (const [i, v] of (opts.services ?? []).entries()) {
-    await svcQuery(db, "insert into services (practice_id, name, price_cents, price_is_from, duration_minutes, description, category, sort_order, keywords, additional_info) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+    await svcQuery(db, "insert into services (practice_id, name, price_cents, price_is_from, duration_minutes, description, category, sort_order, keywords, additional_info, version_no) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1)",
       [practiceId, v.name, v.price === undefined || v.price === null ? null : Math.round(v.price * 100), v.from ?? false, v.duration ?? null, v.description ?? null, v.category ?? null, i, v.keywords ?? null, v.info ?? null]);
   }
-  for (const f of opts.faqs ?? []) await svcQuery(db, "insert into faqs (practice_id, question, answer, keywords) values ($1,$2,$3,$4)", [practiceId, f.q, f.a, f.keywords ?? null]);
-  for (const e of opts.entries ?? []) await svcQuery(db, "insert into knowledge_entries (practice_id, kind, title, body, keywords, expires_on) values ($1,$2,$3,$4,$5,$6)", [practiceId, e.kind ?? "info", e.title, e.body, e.keywords ?? null, e.expires ?? null]);
+  const SLOT_META: Record<string, { category: string; title: string }> = {
+    cancellation_policy: { category: "policies", title: "Cancellation policy" }, deposit_policy: { category: "policies", title: "Deposit policy" },
+    late_arrival_policy: { category: "policies", title: "Late arrival policy" }, refund_policy: { category: "policies", title: "Refund policy" },
+    payment_methods: { category: "payment_options", title: "Payment methods" }, appointment_preparation: { category: "preparation", title: "Appointment preparation" },
+    parking_directions: { category: "opening_hours_locations", title: "Parking and directions" },
+  };
+  const items: SeedItem[] = [
+    ...Object.entries(s).filter(([k, v]) => k in SLOT_META && typeof v === "string").map(([slot, body]) => ({
+      ...SLOT_META[slot], slot, body: body as string,
+      // appointment preparation is quote-only wording: tests that rely on the assistant quoting it mark it reviewed.
+      reviewed: slot === "appointment_preparation",
+    })),
+    ...(opts.faqs ?? []).map((f) => ({ category: "faqs", title: f.q, body: f.a, keywords: f.keywords })),
+    ...(opts.entries ?? []).map((e) => ({
+      category: e.kind === "promotion" ? "promotions" : "practice_information", title: e.title, body: e.body, keywords: e.keywords,
+      expiresOn: e.expires, data: e.kind && e.kind !== "promotion" ? { legacy_kind: e.kind } : undefined,
+    })),
+    ...(opts.items ?? []),
+  ];
+  for (const [n, it] of items.entries()) await insertItem(db, orgId, practiceId, it, n);
   if (opts.connect !== false) {
     await db.query("insert into whatsapp_accounts (practice_id, phone_number_id, access_token_encrypted, status) values ($1,$2,$3,'pending')",
       [practiceId, opts.phoneNumberId, encryptSecret("TEST-TOKEN-0123456789-ABCDEFGH")]);

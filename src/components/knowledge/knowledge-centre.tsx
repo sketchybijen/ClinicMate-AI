@@ -1,59 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { api, errorText, type KnowledgeData } from "./api";
-import { BusinessSection } from "./business-section";
-import { EntriesSection } from "./entries-section";
-import { FaqsSection } from "./faqs-section";
-import { PoliciesSection } from "./policies-section";
+import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import type { KnowledgeOverviewDto } from "@/lib/knowledge/dto";
+import { ItemsSection } from "./items-section";
+import { PracticeSection } from "./practice-section";
 import { PublishBar } from "./publish-bar";
 import { ServicesSection } from "./services-section";
 
-const LINKS = [["business", "Business"], ["services", "Services"], ["faqs", "FAQs"], ["policies", "Policies"], ["custom", "Custom information"]] as const;
+/** Tab names. The database labels are long; these read better in a row of tabs. */
+const TAB_LABELS: Record<string, string> = {
+  services: "Service notes", pricing: "Pricing notes", opening_hours_locations: "Hours and access notes",
+  payment_options: "Payment options", practice_information: "Practice information", preparation: "Preparation",
+};
 
-/** The Knowledge Centre: everything your AI receptionist knows, with a draft and publish step. */
-export function KnowledgeCentre() {
-  const [data, setData] = useState<KnowledgeData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reloads, setReloads] = useState(0);
-  const refresh = () => setReloads((n) => n + 1);
+/**
+ * The Knowledge Centre: everything your assistant knows, with a draft and publish step.
+ * Tabs: practice and locations, services and prices, then one tab per category of written knowledge.
+ */
+export function KnowledgeCentre({ overview }: { overview: KnowledgeOverviewDto }) {
+  const { categories, items, services, locations, practice, can } = overview;
+  const [tab, setTab] = useState("_practice");
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const r = await api<KnowledgeData>("GET", "/api/knowledge");
-      if (cancelled) return;
-      if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r));
-    })();
-    return () => { cancelled = true; };
-  }, [reloads]);
+  const locationOptions = useMemo(() => locations.filter((l) => l.isActive).map((l) => ({ id: l.id, name: l.name })), [locations]);
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
 
-  if (error && !data) {
-    return (
-      <div role="alert" className="rounded-xl border border-destructive/30 bg-card p-4 text-sm">
-        <p className="font-medium text-destructive">Couldn&apos;t load your Knowledge Centre</p>
-        <p className="mt-1 text-muted-foreground">{error}</p>
-        <p className="mt-2 text-muted-foreground">If this is a new setup, make sure the latest database migration (Knowledge Centre) has been applied.</p>
-      </div>
-    );
-  }
-  if (!data) return <div className="space-y-4"><Skeleton className="h-24 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-2xl" /></div>;
+  const pendingIn = (category: string) => items.filter((i) => i.category === category && (i.hasPendingChanges || i.status === "draft") && i.status !== "archived").length;
+  const reviewIn = (category: string) => items.filter((i) => i.category === category && i.needsClinicalReview).length;
+  const tabs = [
+    { id: "_practice", label: "Practice and locations", count: (practice.pendingName ? 1 : 0) + locations.filter((l) => l.hasPendingChanges || l.publishedAt === null).length, review: 0 },
+    { id: "_services", label: "Services and prices", count: services.filter((s) => (s.hasPendingChanges || s.status === "draft") && s.status !== "archived").length, review: 0 },
+    ...sorted.map((c) => ({ id: c.key, label: TAB_LABELS[c.key] ?? c.label, count: pendingIn(c.key), review: reviewIn(c.key) })),
+  ];
+  const category = sorted.find((c) => c.key === tab);
 
-  // Forms remount only when THEIR data changes, so typing in one section is never wiped by saving another.
-  const k = (v: unknown) => JSON.stringify(v);
   return (
     <div className="space-y-6">
-      <PublishBar data={data} refresh={refresh} />
-      <nav aria-label="Sections" className="flex flex-wrap gap-2 text-sm">
-        {LINKS.map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border bg-card px-3 py-1 hover:bg-muted">{label}</a>)}
-      </nav>
-      {!data.canEdit && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">You can view this information. Only the practice owner or an admin can change it.</p>}
-      <BusinessSection key={k(data.business)} business={data.business} canEdit={data.canEdit} refresh={refresh} />
-      <ServicesSection services={data.services} canEdit={data.canEdit} refresh={refresh} />
-      <FaqsSection faqs={data.faqs} canEdit={data.canEdit} refresh={refresh} />
-      <PoliciesSection key={k(data.policies)} policies={data.policies} canEdit={data.canEdit} refresh={refresh} />
-      <EntriesSection entries={data.entries} canEdit={data.canEdit} refresh={refresh} />
+      <PublishBar overview={overview} />
+      {!can.edit && <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">You can view this information. Only a practice manager or owner can change it.</p>}
+
+      <div role="tablist" aria-label="Knowledge categories" className="flex flex-wrap gap-1.5">
+        {tabs.map((t) => (
+          <button
+            key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} onClick={() => setTab(t.id)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors ${tab === t.id ? "bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
+          >
+            {t.label}
+            {t.count > 0 && <span className="rounded-full bg-warning px-1.5 text-xs text-warning-foreground" aria-label={`${t.count} unpublished`}>{t.count}</span>}
+            {t.review > 0 && <Badge variant="secondary" className="px-1.5 text-xs" aria-label={`${t.review} waiting for clinical review`}>review</Badge>}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "_practice" && <PracticeSection practice={practice} locations={locations} can={can} />}
+        {tab === "_services" && <ServicesSection services={services} locations={locationOptions} can={can} />}
+        {category && <ItemsSection key={category.key} category={category} items={items} locations={locationOptions} can={can} />}
+      </div>
     </div>
   );
 }

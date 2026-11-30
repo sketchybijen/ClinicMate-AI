@@ -71,8 +71,28 @@ export interface Knowledge {
   };
   services: ServiceInfo[];
   faqs: { question: string; answer: string; keywords?: string | null }[];
-  /** The owner's own notes, promotions and special instructions (active, unexpired). */
-  entries?: { title: string; body: string; kind: string; keywords?: string | null }[];
+  /**
+   * Everything else the practice has published that the assistant may use (promotions, clinician
+   * information, payment options, aftercare and preparation wording, notes). `verbatimOnly` marks
+   * clinical wording: repeat it exactly, add nothing.
+   */
+  entries?: KnowledgeEntry[];
+  /**
+   * Preview only ("Test your AI"): items that exist but are NOT being used, and why, so the owner
+   * understands what the assistant will not say. Never sent to the model.
+   */
+  notUsed?: { title: string; category: string; reason: string }[];
+}
+
+export interface KnowledgeEntry {
+  title: string; body: string;
+  /** "promotion", "instruction" or "info" (kept for the mock engine and older callers). */
+  kind: string;
+  keywords?: string | null;
+  /** Category key (e.g. "aftercare") and label (e.g. "Aftercare"). */
+  category?: string;
+  categoryLabel?: string;
+  verbatimOnly?: boolean;
 }
 
 /** What application code should DO after a turn. Built only from validated data. */

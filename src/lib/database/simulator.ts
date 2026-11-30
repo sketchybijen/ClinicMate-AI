@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/errors";
 import { encryptSecret } from "@/lib/security/crypto";
 import { isMockMessageId } from "@/lib/whatsapp/client";
 import { isSimulatedNumber } from "@/lib/whatsapp/simulate";
-import { SAMPLE_ENTRIES, SAMPLE_FAQS, SAMPLE_HOURS, SAMPLE_SERVICES, SAMPLE_SETTINGS } from "@/lib/ai/sample-data";
+import { SAMPLE_HOURS, SAMPLE_SERVICES, sampleItems } from "@/lib/ai/sample-data";
 
 /** Runs with the service role; every query is scoped to the caller's practice and to simulated numbers only. */
 export async function ensureSimulatorAccount(db: SupabaseClient, practiceId: string): Promise<string> {
@@ -56,8 +56,8 @@ export async function loadSimulatorState(db: SupabaseClient, practiceId: string,
 
 export async function knowledgeCounts(db: SupabaseClient, practiceId: string) {
   const [services, faqs] = await Promise.all([
-    db.from("services").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("is_active", true),
-    db.from("faqs").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("is_active", true),
+    db.from("services").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).neq("status", "archived"),
+    db.from("knowledge_items").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("category", "faqs").neq("status", "archived"),
   ]);
   if (services.error) throw services.error;
   if (faqs.error) throw faqs.error;
@@ -65,32 +65,26 @@ export async function knowledgeCounts(db: SupabaseClient, practiceId: string) {
 }
 
 /**
- * Loads sample services, FAQs, policies and opening hours, but ONLY into a practice that has no services
- * and no FAQs yet, so it can never overwrite a practice's real information. Policies and hours are filled
+ * Loads sample services, FAQs, policies, aftercare wording and opening hours, but ONLY into a practice that has
+ * no services and no FAQs yet, so it can never overwrite a practice's real information. Everything is inserted
+ * as PUBLISHED (the server may; signed-in users cannot) so the simulator works straight away. Hours are filled
  * only where empty.
  */
 export async function seedSampleKnowledge(db: SupabaseClient, practiceId: string): Promise<{ seeded: boolean }> {
   const counts = await knowledgeCounts(db, practiceId);
   if (counts.services > 0 || counts.faqs > 0) return { seeded: false };
 
-  const s = await db.from("services").insert(SAMPLE_SERVICES.map((v) => ({ ...v, practice_id: practiceId })));
+  const { data: practice, error: pe } = await db.from("practices").select("organisation_id").eq("id", practiceId).single();
+  if (pe) throw pe;
+  const base = { organisation_id: practice.organisation_id as string, practice_id: practiceId, status: "published", version_no: 1, published_at: new Date().toISOString() };
+  const today = new Date().toISOString().slice(0, 10);
+
+  const s = await db.from("services").insert(SAMPLE_SERVICES.map((v) => ({ ...v, practice_id: practiceId, status: "published", version_no: 1, published_at: base.published_at })));
   if (s.error) throw s.error;
-  const f = await db.from("faqs").insert(SAMPLE_FAQS.map((v) => ({ ...v, practice_id: practiceId })));
-  if (f.error) throw f.error;
 
-  const e = await db.from("knowledge_entries").insert(SAMPLE_ENTRIES.map((v) => ({ ...v, practice_id: practiceId })));
-  if (e.error) throw e.error;
-
-  const policyColumns = Object.keys(SAMPLE_SETTINGS) as (keyof typeof SAMPLE_SETTINGS)[];
-  const { data: settings, error: se } = await db.from("practice_settings").select(policyColumns.join(", ")).eq("practice_id", practiceId).maybeSingle();
-  if (se) throw se;
-  const existing = (settings ?? {}) as unknown as Record<string, string | null>;
-  const patch: Record<string, string> = {};
-  for (const col of policyColumns) if (!existing[col]) patch[col] = SAMPLE_SETTINGS[col];
-  if (Object.keys(patch).length) {
-    const u = await db.from("practice_settings").update(patch).eq("practice_id", practiceId);
-    if (u.error) throw u.error;
-  }
+  const items = sampleItems().map(({ reviewed, ...it }) => ({ ...base, ...it, ...(reviewed ? { clinically_reviewed_on: today } : {}) }));
+  const i = await db.from("knowledge_items").insert(items);
+  if (i.error) throw i.error;
 
   // Opening hours belong to the primary location.
   const { data: location, error: ve } = await db.from("locations").select("opening_hours").eq("practice_id", practiceId).eq("is_primary", true).maybeSingle();

@@ -8,7 +8,7 @@ let B: TestPractice;
 const ids: Record<string, string> = {};
 
 /** Seed one row of everything for a practice using the service role (as the server would). */
-async function seedPractice(practiceId: string, tag: string) {
+async function seedPractice(practiceId: string, tag: string) {   // organisation_id is derived by a trigger
   const out: Record<string, string> = {};
   await as(db, { kind: "service" }, async () => {
     const svc = await db.query<{ id: string }>(
@@ -16,7 +16,7 @@ async function seedPractice(practiceId: string, tag: string) {
       [practiceId, `${tag} Routine Check-up`],
     );
     out.service = svc.rows[0].id;
-    await db.query("insert into faqs (practice_id, question, answer) values ($1, $2, $3)", [
+    await db.query("insert into knowledge_items (practice_id, category, title, body, status) values ($1, 'faqs', $2, $3, 'published')", [
       practiceId, `${tag} Do you take walk-ins?`, `${tag} Yes, subject to availability.`,
     ]);
     const cust = await db.query<{ id: string }>(
@@ -109,7 +109,7 @@ describe("tenant isolation (Practice A user vs Practice B data)", () => {
     ["organisations", "id", "organisation"], ["organisation_members", "organisation_id", "organisation"],
     ["practices", "id", "practice"], ["locations", "practice_id", "practice"], ["practice_settings", "practice_id", "practice"],
     ["patients", "practice_id", "practice"], ["conversations", "practice_id", "practice"], ["messages", "practice_id", "practice"],
-    ["services", "practice_id", "practice"], ["faqs", "practice_id", "practice"], ["appointment_requests", "practice_id", "practice"],
+    ["services", "practice_id", "practice"], ["knowledge_items", "practice_id", "practice"], ["appointment_requests", "practice_id", "practice"],
     ["handoffs", "practice_id", "practice"],
   ];
   const keyOf = (p: TestPractice, kind: "practice" | "organisation") => (kind === "practice" ? p.practiceId : p.organisationId);
@@ -180,10 +180,10 @@ describe("tenant isolation (Practice A user vs Practice B data)", () => {
     expect(r.rows[0].s).toMatchObject({ total_enquiries: 1, pending_requests: 1, open_handoffs: 1 });
   });
 
-  it("search_faqs is scoped to the requested practice and the caller's RLS", async () => {
-    const own = await asA(() => db.query("select * from public.search_faqs($1, 'walk-ins')", [A.practiceId]));
+  it("search_knowledge is scoped to the requested practice and the caller's RLS", async () => {
+    const own = await asA(() => db.query("select * from public.search_knowledge($1, null, array['walk'])", [A.practiceId]));
     expect(own.rows).toHaveLength(1);
-    const foreign = await asA(() => db.query("select * from public.search_faqs($1, 'walk-ins')", [B.practiceId]));
+    const foreign = await asA(() => db.query("select * from public.search_knowledge($1, null, array['walk'])", [B.practiceId]));
     expect(foreign.rows).toHaveLength(0);
   });
 });
@@ -238,7 +238,7 @@ describe("credentials and server-only tables", () => {
 });
 
 describe("anonymous access", () => {
-  const tables = ["users", "organisations", "organisation_members", "practices", "locations", "practice_members", "practice_member_locations", "roles", "permissions", "role_permissions", "practice_settings", "whatsapp_accounts", "patients", "conversations", "messages", "services", "faqs", "appointment_requests", "handoffs", "webhook_events", "jobs"];
+  const tables = ["users", "organisations", "organisation_members", "practices", "locations", "practice_members", "practice_member_locations", "roles", "permissions", "role_permissions", "practice_settings", "whatsapp_accounts", "patients", "conversations", "messages", "services", "knowledge_items", "knowledge_categories", "knowledge_versions", "knowledge_publications", "appointment_requests", "handoffs", "webhook_events", "jobs"];
   for (const t of tables) {
     it(`anon cannot select from ${t}`, async () => {
       await expect(as(db, { kind: "anon" }, () => db.query(`select * from ${t}`))).rejects.toThrow(/permission denied/);

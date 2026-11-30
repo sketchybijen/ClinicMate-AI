@@ -19,6 +19,7 @@ let adminStaff: string;
 let locA1b: string;                // a second (non-primary) location of A1
 
 const asUser = (id: string) => <T,>(fn: () => Promise<T>) => as(db, { kind: "user", id }, fn);
+const svc = <T,>(fn: () => Promise<T>) => as(db, { kind: "service" }, fn);
 const asOwnerA = asUserLater(() => A.userId);
 function asUserLater(get: () => string) { return <T,>(fn: () => Promise<T>) => as(db, { kind: "user", id: get() }, fn); }
 const q = <T extends Record<string, unknown> = Record<string, unknown>>(sql: string, params: unknown[] = []) => db.query<T>(sql, params);
@@ -34,8 +35,10 @@ beforeAll(async () => {
       "select public.create_practice($1, 'Elm Street Orthodontics', '2 Mill Lane', null, 'Leeds', 'LS1 4AB') as r", [A.organisationId]);
     return { practiceId: r.rows[0].r.practice_id, locationId: r.rows[0].r.location_id };
   });
+  // A second site: created by staff (name only), its address then goes live through publish; set directly here for the fixtures.
   locA1b = await asOwnerA(async () => (await q<{ id: string }>(
-    "insert into locations (practice_id, name, address_line1, city, postcode) values ($1, 'Elm Street North', '9 North Rd', 'Leeds', 'LS2 9AB') returning id", [A.practiceId])).rows[0].id);
+    "insert into locations (practice_id, name) values ($1, 'Elm Street North') returning id", [A.practiceId])).rows[0].id);
+  await svc(() => q("update locations set address_line1 = '9 North Rd', city = 'Leeds', postcode = 'LS2 9AB' where id = $1", [locA1b]));
 
   const ctx = { practiceId: A.practiceId, managerUserId: A.userId };
   manager = await createMember(db, ctx, "practice_manager");
@@ -200,9 +203,10 @@ describe("role permissions enforced by the database", () => {
     await expect(asUser(B.userId)(() => q("select public.publish_knowledge($1)", [A.practiceId]))).rejects.toThrow(/permission to publish/);
   });
 
-  it("publishing business details updates the practice name and the PRIMARY location only", async () => {
+  it("publishing applies a pending practice name and each LOCATION's own draft, and only those", async () => {
+    await asUser(manager)(() => q(`update practice_settings set draft = '{"name":"Elm Street Dental Studio"}'::jsonb where practice_id = $1`, [A.practiceId]));
     await asUser(manager)(() => q(
-      `update practice_settings set draft = '{"business":{"name":"Elm Street Dental Studio","phone":"+441132000000","address_line1":"1 New Road","opening_hours":{"mon":{"open":"08:00","close":"18:00"}}}}'::jsonb where practice_id = $1`,
+      `update locations set draft = '{"phone":"+441132000000","address_line1":"1 New Road","opening_hours":{"mon":{"open":"08:00","close":"18:00"}}}'::jsonb where practice_id = $1 and is_primary`,
       [A.practiceId]));
     await asUser(manager)(() => q("select public.publish_knowledge($1)", [A.practiceId]));
     const p = (await q<{ name: string }>("select name from practices where id = $1", [A.practiceId])).rows[0];
@@ -289,18 +293,26 @@ describe("locations and location-level access", () => {
     await expect(q("insert into locations (practice_id, name) values ($1, 'Elm Street North')", [B.practiceId])).resolves.toBeTruthy();
   });
 
-  it("managers add non-primary locations; others cannot; the primary location is not directly editable", async () => {
+  it("managers add locations (name and draft only); others cannot; location details change only through publish", async () => {
     const asM = asUser(manager);
     expect((await asM(() => q("insert into locations (practice_id, name) values ($1, 'Pop-up') returning id", [A.practiceId]))).rows).toHaveLength(1);
     for (const u of [dentist, receptionist, adminStaff]) {
       await expect(asUser(u)(() => q("insert into locations (practice_id, name) values ($1, 'Nope')", [A.practiceId]))).rejects.toThrow(/row-level security/);
     }
     await expect(asM(() => q("insert into locations (practice_id, name, is_primary) values ($1, 'x', true)", [A.practiceId]))).rejects.toThrow(/permission denied/);
-    expect((await asM(() => q("update locations set phone = '+441132999999' where practice_id = $1 and is_primary", [A.practiceId]))).affectedRows).toBe(0);
+    await expect(asM(() => q("insert into locations (practice_id, name, phone) values ($1, 'Live phone', '+441132999999')", [A.practiceId]))).rejects.toThrow(/permission denied/);
+    // live content columns are not writable by anyone signed in, primary or not
+    await expect(asM(() => q("update locations set phone = '+441132999999' where practice_id = $1 and is_primary", [A.practiceId]))).rejects.toThrow(/permission denied/);
+    await expect(asM(() => q("update locations set phone = '+441132999999' where id = $1", [locA1b]))).rejects.toThrow(/permission denied/);
+    // the draft and the name are editable for every location (the primary included)
+    expect((await asM(() => q(`update locations set draft = '{"phone":"+441132999999"}'::jsonb where id = $1`, [locA1b]))).affectedRows).toBe(1);
+    expect((await asM(() => q("update locations set name = 'Elm Street North Clinic' where id = $1", [locA1b]))).affectedRows).toBe(1);
     expect((await asM(() => q("delete from locations where practice_id = $1 and is_primary", [A.practiceId]))).affectedRows).toBe(0);
-    expect((await asM(() => q("update locations set phone = '+441132999999' where id = $1", [locA1b]))).affectedRows).toBe(1);
     await expect(asM(() => q("update locations set practice_id = $1 where id = $2", [A2.practiceId, locA1b]))).rejects.toThrow(/permission denied/);
-    await expect(asM(() => q("update locations set phone = '07912 345678' where id = $1", [locA1b]))).rejects.toThrow(/locations_phone_uk_e164/);
+    // format checks apply when the draft goes live, and abort the whole publish
+    await asM(() => q(`update locations set draft = '{"phone":"07912 345678"}'::jsonb where id = $1`, [locA1b]));
+    await expect(asM(() => q("select public.publish_knowledge($1)", [A.practiceId]))).rejects.toThrow(/locations_phone_uk_e164/);
+    await asM(() => q("update locations set draft = null where id = $1", [locA1b]));
   });
 
   it("all-locations members and organisation owners reach every location", async () => {

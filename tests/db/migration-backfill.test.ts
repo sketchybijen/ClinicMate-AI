@@ -27,6 +27,9 @@ beforeAll(async () => {
   await q("insert into salon_members (salon_id, user_id, role) values ($1,$2,'owner'), ($1,$3,'admin'), ($1,$4,'staff'), ($5,$6,'owner')", [ids.salon, ids.owner, ids.admin, ids.staff, ids.salon2, ids.owner2]);
   await q("insert into services (salon_id, name, price_cents) values ($1, 'Gel Manicure', 3500)", [ids.salon]);
   await q("insert into faqs (salon_id, question, answer) values ($1, 'Parking?', 'Yes')", [ids.salon]);
+  // policies and a pending (unpublished) set of edits, as the previous Knowledge Centre stored them
+  await q("update salon_settings set cancellation_policy = '24 hours notice', refund_policy = 'Refunds within 14 days', parking_directions = 'Car park behind the practice', draft = $2::jsonb where salon_id = $1",
+    [ids.salon, JSON.stringify({ policies: { cancellation_policy: "48 hours notice", greeting_message: "Hello and welcome" }, business: { name: "New Studio Name", phone: "+441132999999", parking_directions: "Use the Mill Lane car park" } })]);
   const cust = (await q<{ id: string }>("insert into customers (salon_id, wa_id, name) values ($1, '447700900001', 'Pat') returning id", [ids.salon])).rows[0].id;
   const conv = (await q<{ id: string }>("insert into conversations (salon_id, customer_id) values ($1, $2) returning id", [ids.salon, cust])).rows[0].id;
   await q("insert into messages (salon_id, conversation_id, direction, sender_type, body) values ($1, $2, 'inbound', 'customer', 'hello')", [ids.salon, conv]);
@@ -75,7 +78,7 @@ describe("legacy salon data after the dental migrations", () => {
   });
 
   it("keeps every data row, renamed to practice_id", async () => {
-    for (const [table, n] of [["services", 1], ["faqs", 1], ["patients", 1], ["conversations", 1], ["messages", 1], ["handoffs", 1], ["appointment_requests", 1], ["whatsapp_accounts", 1]] as const) {
+    for (const [table, n] of [["services", 1], ["knowledge_items", 5], ["patients", 1], ["conversations", 1], ["messages", 1], ["handoffs", 1], ["appointment_requests", 1], ["whatsapp_accounts", 1]] as const) {
       expect((await q(`select 1 from ${table} where practice_id = $1`, [ids.salon])).rows, table).toHaveLength(n);
     }
     expect((await q("select reason from handoffs where practice_id = $1", [ids.salon])).rows).toEqual([{ reason: "clinical_concern" }]);
@@ -99,5 +102,47 @@ describe("legacy salon data after the dental migrations", () => {
     const r = await as(db, { kind: "service" }, () => q<{ r: { duplicate: boolean } }>(
       "select public.ingest_inbound_message($1, 'evt-1', '447700900002', 'New Patient', 'wamid.new', 'text', 'Hi', now(), '{}') as r", [ids.salon]));
     expect(r.rows[0].r.duplicate).toBe(false);
+  });
+});
+
+describe("legacy knowledge after the Knowledge Centre v2 migration", () => {
+  const items = () => q<{ category: string; slot: string | null; title: string; body: string; status: string; draft: Record<string, unknown> | null; location_id: string | null; version_no: number }>(
+    "select category, slot, title, body, status, draft, location_id, version_no from knowledge_items where practice_id = $1 order by category, slot nulls first", [ids.salon]);
+
+  it("moves FAQs and policies into knowledge items with their live wording intact", async () => {
+    const rows = (await items()).rows;
+    expect(rows.find((r) => r.category === "faqs")).toMatchObject({ title: "Parking?", body: "Yes", status: "published", version_no: 1 });
+    expect(rows.find((r) => r.slot === "cancellation_policy")).toMatchObject({ category: "policies", body: "24 hours notice", status: "published" });
+    expect(rows.find((r) => r.slot === "refund_policy")).toMatchObject({ body: "Refunds within 14 days", status: "published" });
+  });
+
+  it("keeps pending edits as drafts: edits to live wording become the item's draft, never-live wording a draft item", async () => {
+    const rows = (await items()).rows;
+    expect(rows.find((r) => r.slot === "cancellation_policy")?.draft).toEqual({ body: "48 hours notice" });
+    expect(rows.find((r) => r.slot === "greeting_message")).toMatchObject({ status: "draft", body: "Hello and welcome", version_no: 0 });
+  });
+
+  it("scopes parking directions to the primary location and moves pending business details to it", async () => {
+    const primary = (await q<{ id: string; draft: Record<string, unknown> | null }>("select id, draft from locations where practice_id = $1 and is_primary", [ids.salon])).rows[0];
+    const parking = (await items()).rows.find((r) => r.slot === "parking_directions")!;
+    expect(parking).toMatchObject({ category: "opening_hours_locations", location_id: primary.id, body: "Car park behind the practice", draft: { body: "Use the Mill Lane car park" } });
+    expect(primary.draft).toEqual({ phone: "+441132999999" });
+    expect((await q("select draft from practice_settings where practice_id = $1", [ids.salon])).rows[0]).toEqual({ draft: { name: "New Studio Name" } });
+  });
+
+  it("starts version history at 1 for everything that was live, and drops the old tables and columns", async () => {
+    const v = await q("select entity_type from knowledge_versions where practice_id = $1 and version_no = 1", [ids.salon]);
+    expect(v.rows.filter((r) => r.entity_type === "item")).toHaveLength(4);       // faq + 3 live policies
+    expect(v.rows.filter((r) => r.entity_type === "service")).toHaveLength(1);
+    await expect(q("select 1 from faqs")).rejects.toThrow(/does not exist/);
+    await expect(q("select cancellation_policy from practice_settings")).rejects.toThrow(/does not exist/);
+  });
+
+  it("the migrated items work with the new functions: the assistant retrieves live wording, not drafts", async () => {
+    const loc = (await q<{ id: string }>("select id from locations where practice_id = $1 and is_primary", [ids.salon])).rows[0].id;
+    const at = (location: string | null) => as(db, { kind: "service" }, () => q<{ body: string }>("select body from public.ai_knowledge_items($1, $2)", [ids.salon, location]));
+    expect((await at(loc)).rows.map((x) => x.body).sort()).toEqual(["24 hours notice", "Car park behind the practice", "Refunds within 14 days", "Yes"].sort());
+    // a location-scoped item (parking) applies only at its own location
+    expect((await at(null)).rows.map((x) => x.body)).not.toContain("Car park behind the practice");
   });
 });

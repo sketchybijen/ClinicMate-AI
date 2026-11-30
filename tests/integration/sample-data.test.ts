@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { createPracticeWithOwner, createTestDb } from "../helpers/pg";
-import { createPipeline, type Pipeline } from "../helpers/pg-pipeline";
+import { createPipeline, insertItem, type Pipeline } from "../helpers/pg-pipeline";
 import { MockAiProvider } from "@/lib/ai/providers/mock";
-import { SAMPLE_ENTRIES, SAMPLE_FAQS, SAMPLE_HOURS, SAMPLE_SERVICES, SAMPLE_SETTINGS } from "@/lib/ai/sample-data";
+import { SAMPLE_ENTRIES, SAMPLE_EXTRA_ITEMS, SAMPLE_FAQS, SAMPLE_HOURS, SAMPLE_SERVICES, SAMPLE_SETTINGS, sampleItems } from "@/lib/ai/sample-data";
 import { openingHoursSchema } from "@/lib/validation/practice";
 import { encryptSecret } from "@/lib/security/crypto";
 import { randomBytes } from "node:crypto";
 
 let db: PGlite;
 let practiceId: string;
+let organisationId: string;
 let p: Pipeline;
 const PN = "100000000000077";
 let seq = 0;
@@ -18,15 +19,13 @@ const customer = () => `4477009${String(900 + ++seq).padStart(5, "0")}`.slice(0,
 beforeAll(async () => {
   process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("base64");
   db = await createTestDb();
-  ({ practiceId } = await createPracticeWithOwner(db, "Sample Practice"));
+  ({ practiceId, organisationId } = await createPracticeWithOwner(db, "Sample Practice"));
   // Exactly what seedSampleKnowledge() inserts, written as SQL so the REAL database constraints judge it.
   for (const s of SAMPLE_SERVICES) {
     await db.query("insert into services (practice_id, name, category, description, price_cents, price_is_from, duration_minutes, sort_order, keywords) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [practiceId, s.name, s.category, s.description, s.price_cents, s.price_is_from, s.duration_minutes, s.sort_order, s.keywords]);
   }
-  for (const f of SAMPLE_FAQS) await db.query("insert into faqs (practice_id, question, answer, keywords, sort_order) values ($1,$2,$3,$4,$5)", [practiceId, f.question, f.answer, f.keywords, f.sort_order]);
-  for (const e of SAMPLE_ENTRIES) await db.query("insert into knowledge_entries (practice_id, kind, title, body, keywords, sort_order) values ($1,$2,$3,$4,$5,$6)", [practiceId, e.kind, e.title, e.body, e.keywords, e.sort_order]);
-  for (const [col, value] of Object.entries(SAMPLE_SETTINGS)) await db.query(`update practice_settings set ${col} = $2 where practice_id = $1`, [practiceId, value]);
+  for (const it of sampleItems()) await insertItem(db, organisationId, practiceId, { category: it.category, title: it.title, body: it.body, slot: it.slot, keywords: it.keywords ?? undefined, data: it.data, sortOrder: it.sort_order, reviewed: it.reviewed });
   await db.query("update locations set opening_hours = $2::jsonb where practice_id = $1 and is_primary", [practiceId, JSON.stringify(SAMPLE_HOURS)]);
   await db.query("insert into whatsapp_accounts (practice_id, phone_number_id, access_token_encrypted) values ($1,$2,$3)", [practiceId, PN, encryptSecret("SIMULATOR-NOT-A-REAL-CREDENTIAL")]);
   p = createPipeline(db, new MockAiProvider());
@@ -39,7 +38,7 @@ const lastReply = async (wa: string) =>
 describe("sample practice data", () => {
   it("is valid against the real database constraints and the opening-hours schema", async () => {
     expect(openingHoursSchema.safeParse(SAMPLE_HOURS).success).toBe(true);
-    const n = await db.query<{ s: string; f: string }>("select (select count(*) from services where practice_id = $1)::text as s, (select count(*) from faqs where practice_id = $1)::text as f", [practiceId]);
+    const n = await db.query<{ s: string; f: string }>("select (select count(*) from services where practice_id = $1)::text as s, (select count(*) from knowledge_items where practice_id = $1 and category = 'faqs')::text as f", [practiceId]);
     expect(n.rows[0]).toEqual({ s: String(SAMPLE_SERVICES.length), f: String(SAMPLE_FAQS.length) });
   });
 
@@ -60,7 +59,7 @@ describe("sample practice data", () => {
   });
 
   it("is entirely synthetic and contains no clinical advice", () => {
-    const all = JSON.stringify([SAMPLE_SERVICES, SAMPLE_FAQS, SAMPLE_ENTRIES, SAMPLE_SETTINGS]);
+    const all = JSON.stringify([SAMPLE_SERVICES, SAMPLE_FAQS, SAMPLE_ENTRIES, SAMPLE_SETTINGS, SAMPLE_EXTRA_ITEMS]);
     expect(all).not.toMatch(/salon|nail|lash|brow|beauty|manicure/i);
     expect(all).not.toMatch(/ibuprofen|paracetamol|painkiller|diagnos/i);
   });

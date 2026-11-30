@@ -37,6 +37,9 @@ export function knownPrices(k: Knowledge): Set<number> {
   return new Set(k.services.filter((s) => s.priceCents !== null).map((s) => (s.priceCents as number) / 100));
 }
 
+/** Clinical (quote-only) wording must be repeated exactly. The prompt refers to this heading. */
+export const CLINICAL_LABEL = "CLINICAL WORDING: repeat exactly, add nothing";
+
 /** Renders the knowledge block placed in the model's prompt. */
 export function renderKnowledge(k: Knowledge): string {
   const out: string[] = [];
@@ -52,7 +55,7 @@ export function renderKnowledge(k: Knowledge): string {
   if (st.lateArrivalPolicy) out.push(`Late arrival policy: ${st.lateArrivalPolicy}`);
   if (st.refundPolicy) out.push(`Refund policy: ${st.refundPolicy}`);
   if (st.paymentMethods) out.push(`Payment methods: ${st.paymentMethods}`);
-  if (st.appointmentPreparation) out.push(`Appointment preparation: ${st.appointmentPreparation}`);
+  if (st.appointmentPreparation) out.push(`Appointment preparation (${CLINICAL_LABEL}): ${st.appointmentPreparation}`);
   if (st.bookingInstructions) out.push(`Booking instructions: ${st.bookingInstructions}`);
 
   out.push("", "SERVICES (the only services offered):");
@@ -70,8 +73,14 @@ export function renderKnowledge(k: Knowledge): string {
   for (const f of k.faqs) out.push(`Q: ${f.question}\nA: ${f.answer}`);
 
   if (k.entries?.length) {
-    out.push("", "OTHER INFORMATION FROM THE PRACTICE (notes, promotions, special instructions):");
-    for (const e of k.entries) out.push(`- ${e.kind === "promotion" ? "[Promotion] " : e.kind === "instruction" ? "[Instruction] " : ""}${e.title}: ${e.body}`);
+    out.push("", "OTHER INFORMATION FROM THE PRACTICE (notes, promotions, special instructions, clinical wording):");
+    for (const e of k.entries) {
+      const tag = e.verbatimOnly ? `[${CLINICAL_LABEL}] [${e.categoryLabel ?? "Clinical"}] `
+        : e.kind === "promotion" ? "[Promotion] "
+        : e.kind === "instruction" ? "[Instruction] "
+        : e.categoryLabel && e.category !== "practice_information" ? `[${e.categoryLabel}] ` : "";
+      out.push(`- ${tag}${e.title}: ${e.body}`);
+    }
   }
   return out.join("\n");
 }

@@ -263,7 +263,7 @@ describe("9-10. The practice changes a price and publishes it", () => {
 
   it("a brand-new unpublished service or FAQ is invisible until published", async () => {
     await asOwnerL(() => db.query("insert into services (practice_id, name, price_cents, keywords) values ($1, 'Dental Implant Consultation', 4000, 'implants')", [L.practiceId]));
-    await asOwnerL(() => db.query("insert into faqs (practice_id, question, answer) values ($1, 'Do you offer interest free finance?', 'Yes, on larger treatment plans.')", [L.practiceId]));
+    await asOwnerL(() => db.query("insert into knowledge_items (practice_id, category, title, body) values ($1, 'faqs', 'Do you offer interest free finance?', 'Yes, on larger treatment plans.')", [L.practiceId]));
     const wa = customer();
     expect(await ask(L.practiceId, wa, "how much is an implant consultation?")).not.toContain("£40");
     expect(await ask(L.practiceId, wa, "do you offer interest free finance?")).not.toContain("Yes, on larger treatment plans");
@@ -296,7 +296,7 @@ describe("11. One practice cannot reach another practice's information", () => {
   it("practice owners cannot read or change another practice's knowledge, drafts or publish state", async () => {
     const asG = <T,>(fn: () => Promise<T>) => as(db, { kind: "user", id: G.userId }, fn);
     expect((await asG(() => db.query("select 1 from services where practice_id = $1", [L.practiceId]))).rows).toHaveLength(0);
-    expect((await asG(() => db.query("select 1 from knowledge_entries where practice_id = $1", [L.practiceId]))).rows).toHaveLength(0);
+    expect((await asG(() => db.query("select 1 from knowledge_items where practice_id = $1", [L.practiceId]))).rows).toHaveLength(0);
     expect((await asG(() => db.query("select 1 from practice_settings where practice_id = $1", [L.practiceId]))).rows).toHaveLength(0);
     await expect(asG(() => db.query("select public.publish_knowledge($1)", [L.practiceId]))).rejects.toThrow(/permission to publish/);
     const sneaky = await asG(() => db.query("update services set draft = '{\"price_cents\": 1}'::jsonb where practice_id = $1", [L.practiceId]));

@@ -9,17 +9,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { REASON_LABELS } from "@/lib/knowledge/resolve";
 import { api, errorText } from "./api";
+import { selectClass } from "./ui";
 
 interface Analysis {
   reply: string;
   intent: string;
   usedKnowledge: { kind: string; label: string }[];
   knowledgeUsed: boolean;
+  /** Knowledge v2 detail, when the API provides it: which item, from which scope, at which version. */
+  usedItems?: { title: string; kind?: string; scope?: string; locationName?: string | null; versionNo?: number }[];
+  /** Knowledge that exists but was left out, and why (for example expired, staff only, awaiting clinical review). */
+  notUsed?: { title: string; reason: string }[];
   escalation: { wouldEscalate: false } | { wouldEscalate: true; reason: string; pausesAi: boolean; explanation: string; ruleBased: boolean };
   appointment: { wouldCreateRequest: false } | { wouldCreateRequest: true; fields: { service_name: string; customer_name: string; preferred_date: string; preferred_time: string } };
   collectedFields: Record<string, string>;
-  retrieved: { searchTerms: string[]; services: number; faqs: string[]; notes: string[] };
+  retrieved?: { searchTerms?: string[]; services?: number; faqs?: string[]; notes?: string[] };
   engine: { provider: string; model: string; promptVersion: string; modelCalled: boolean };
   knowledgeSource: string;
   aiMode: "mock" | "live";
@@ -31,17 +37,24 @@ const STARTERS = [
   "Is there anywhere to park?", "Do you offer emergency appointments?", "I have toothache", "Can I speak to a person?", "I'd like to book an appointment",
 ];
 
-const kindLabel: Record<string, string> = { service: "Service", faq: "FAQ", note: "Custom info", policy: "Policy", hours: "Hours", address: "Address" };
+const kindLabel: Record<string, string> = { service: "Service", faq: "FAQ", note: "Practice information", policy: "Policy", hours: "Hours", address: "Address", item: "Knowledge" };
+
+const scopeLabel = (scope: string, locationName?: string | null) =>
+  scope === "organisation" ? "shared" : scope === "location" ? (locationName ?? "location") : "this practice";
+
+/** The API sends a reason key (for example "expired"); show the plain-language wording when we know it. */
+const reasonLabel = (reason: string) => (REASON_LABELS as Record<string, string>)[reason] ?? reason.replace(/_/g, " ");
 
 /**
  * Test Your AI Receptionist. A private test conversation: nothing is saved, nothing is sent, and no
  * patient, conversation or appointment request is created. Shows what the AI used from your
  * knowledge and what it would do (hand over, ask the team to follow up, or create a request).
  */
-export function TestAiChat() {
+export function TestAiChat({ locations = [] }: { locations?: { id: string; name: string; isPrimary?: boolean }[] }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [collected, setCollected] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState(false);
+  const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -52,7 +65,7 @@ export function TestAiChat() {
     if (!trimmed || busy) return;
     const next: Turn[] = [...turns, { role: "user", content: trimmed }];
     setTurns(next); setText(""); setBusy(true);
-    const r = await api<Analysis>("POST", "/api/knowledge/test", { messages: next.map(({ role, content }) => ({ role, content })), collected, preview });
+    const r = await api<Analysis>("POST", "/api/knowledge/test", { messages: next.map(({ role, content }) => ({ role, content })), collected, preview, ...(locationId ? { locationId } : {}) });
     setBusy(false);
     if (!r.ok) { toast.error(errorText(r)); setTurns(turns); return; }
     setTurns([...next, { role: "assistant", content: r.data.reply, analysis: r.data }]);
@@ -100,6 +113,18 @@ export function TestAiChat() {
         </Card>
 
         <div className="space-y-4">
+          {locations.length > 1 && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm">Which location is the patient asking?</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <label htmlFor="test-location" className="sr-only">Location</label>
+                <select id="test-location" className={selectClass} value={locationId} onChange={(e) => { setLocationId(e.target.value); setTurns([]); setCollected({}); }}>
+                  {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">Location-specific information replaces the practice-wide version for that site. Changing location starts a new test.</p>
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm">Which information to use</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
@@ -130,10 +155,24 @@ function AnalysisCard({ a }: { a: Analysis }) {
     <div className="space-y-2 rounded-xl border border-dashed bg-card/60 p-3 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
         <Sparkles className="size-3.5 text-muted-foreground" />
-        {a.knowledgeUsed
-          ? a.usedKnowledge.map((s) => <Badge key={`${s.kind}${s.label}`} className="bg-success text-success-foreground hover:bg-success">{kindLabel[s.kind] ?? s.kind}: {s.label}</Badge>)
-          : <Badge variant="secondary">No practice information used</Badge>}
+        {a.usedItems?.length
+          ? a.usedItems.map((u, i) => (
+            <Badge key={`${u.title}${i}`} className="bg-success text-success-foreground hover:bg-success">
+              {u.kind ? `${kindLabel[u.kind] ?? u.kind}: ` : ""}{u.title}{u.scope ? ` · ${scopeLabel(u.scope, u.locationName)}` : ""}{u.versionNo ? ` · v${u.versionNo}` : ""}
+            </Badge>
+          ))
+          : a.knowledgeUsed
+            ? a.usedKnowledge.map((s) => <Badge key={`${s.kind}${s.label}`} className="bg-success text-success-foreground hover:bg-success">{kindLabel[s.kind] ?? s.kind}: {s.label}</Badge>)
+            : <Badge variant="secondary">No practice information used</Badge>}
       </div>
+      {a.notUsed && a.notUsed.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">Left out ({a.notUsed.length})</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+            {a.notUsed.map((n, i) => <li key={`${n.title}${i}`}><span className="text-foreground">{n.title}:</span> {reasonLabel(n.reason)}</li>)}
+          </ul>
+        </details>
+      )}
 
       {a.escalation.wouldEscalate ? (
         <div className="flex gap-2 rounded-lg bg-warning p-2 text-warning-foreground">
@@ -153,8 +192,8 @@ function AnalysisCard({ a }: { a: Analysis }) {
         <summary className="flex cursor-pointer items-center gap-1.5 text-muted-foreground"><Search className="size-3.5" /> What the AI looked at</summary>
         <div className="mt-2 space-y-1 text-muted-foreground">
           <p>Intent: {a.intent.replace(/_/g, " ")}. Knowledge: {a.knowledgeSource}.</p>
-          <p>Searched for: {a.retrieved.searchTerms.join(", ") || "nothing"}.</p>
-          <p>Considered {a.retrieved.services} services{a.retrieved.faqs.length ? `, FAQs: ${a.retrieved.faqs.join("; ")}` : ""}{a.retrieved.notes.length ? `, notes: ${a.retrieved.notes.join("; ")}` : ""}.</p>
+          <p>Searched for: {a.retrieved?.searchTerms?.join(", ") || "nothing"}.</p>
+          <p>Considered {a.retrieved?.services ?? 0} services{a.retrieved?.faqs?.length ? `, FAQs: ${a.retrieved.faqs.join("; ")}` : ""}{a.retrieved?.notes?.length ? `, notes: ${a.retrieved.notes.join("; ")}` : ""}.</p>
           <p>Engine: {a.engine.provider === "mock" ? "offline stand-in" : a.engine.provider} ({a.engine.model}), prompt {a.engine.promptVersion}{a.engine.modelCalled ? "" : ", model not called"}.</p>
         </div>
       </details>
