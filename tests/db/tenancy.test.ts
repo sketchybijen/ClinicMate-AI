@@ -374,7 +374,7 @@ describe("handover reasons", () => {
   it("accepts the dental reasons and rejects the retired salon one", async () => {
     const patient = (await q<{ id: string }>("select id from patients where practice_id = $1 limit 1", [A.practiceId])).rows[0].id;
     for (const reason of ["clinical_concern", "urgent_clinical"]) {
-      const conv = (await as(db, { kind: "service" }, () => q<{ id: string }>("insert into conversations (practice_id, patient_id) values ($1, $2) on conflict (practice_id, patient_id) do update set updated_at = now() returning id", [A.practiceId, patient]))).rows[0].id;
+      const conv = (await as(db, { kind: "service" }, () => q<{ id: string }>("insert into conversations (practice_id, patient_id) values ($1, $2) on conflict (practice_id, patient_id, channel) do update set updated_at = now() returning id", [A.practiceId, patient]))).rows[0].id;
       await as(db, { kind: "service" }, () => q("delete from handoffs where conversation_id = $1", [conv]));
       await expect(as(db, { kind: "service" }, () => q("insert into handoffs (practice_id, conversation_id, reason) values ($1, $2, $3)", [A.practiceId, conv, reason]))).resolves.toBeTruthy();
     }

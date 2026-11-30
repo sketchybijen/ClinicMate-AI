@@ -47,6 +47,7 @@ export const PERMISSIONS = [
   "automations.manage",
   "integrations.manage",
   "audit.view",
+  "templates.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
