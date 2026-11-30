@@ -16,6 +16,8 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261130000011_dental_functions`** | All functions recreated under practice naming; onboarding, `create_practice`, `add_practice_member` |
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
 | **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
+| **`20261203000016_inbox`** | Conversation channel, subject, assignee, location; email message ids and statuses; `conversation_notes`, `message_templates`, `email_accounts`, `message_suggestions`; permission `templates.manage` |
+| **`20261203000017_inbox_functions`** | `ingest_inbound_email`, `record_email_status`, `assign_conversation`, `resolve_message_suggestion`; `ingest_inbound_message` (one conversation per patient per channel); `apply_ai_decision` v3 (`p_as_suggestion`) |
 | **`20261202000015_knowledge_v2_functions`** | `ai_knowledge_items`, `ai_services`, `search_knowledge`, `publish_knowledge`, `discard_knowledge_drafts`, `publish_shared_knowledge`, `discard_shared_knowledge_drafts`, `review_knowledge_item`, `restore_knowledge_version` |
 | **`20261201000013_crm_functions`** | Contact normalisation, audit and consent triggers, `upsert_patient_from_payload`, `resolve_patient_match_review`, `record_consent`, `consent_status`, `search_patients`, `patient_timeline`, `export_patient_data`, `erase_patient`; `ingest_inbound_message` / `apply_ai_decision` / `purge_expired_data` updated |
 
@@ -133,3 +135,17 @@ Migration 14 moved FAQs, custom entries and the policy columns into items (polic
 ## Planned tables (not created yet; each arrives with the workflow that needs it)
 
 Phase 4: `email_accounts`, `message_templates`. Phase 5: `automation_rules`, `campaigns`, `campaign_enrolments`. Phase 6: `appointment_types`, `resources`, `staff_members`, `availability`, `appointments`, `waiting_list`. Phase 7: `document_categories`, `patient_documents`, `document_access_logs`, `retention_policies`, `integrations`, `external_record_mappings`, `sync_jobs`. See BUILD_PLAN.md.
+
+## Unified inbox (Phase 4)
+
+| Table / change | Purpose | Notable rules |
+|---|---|---|
+| `conversations` | gain `channel` (whatsapp, email), `subject`, `assigned_to`/`assigned_at`, `location_id` | **one conversation per patient per channel**; assignment only through `assign_conversation()` (assignee must work in the practice; audited) |
+| `messages` | gain `email_message_id`; statuses add `bounced`, `complained` | unique (practice, email_message_id) |
+| `patient_contacts` | gain `invalid_at`, `invalid_reason` | a bounced address is marked invalid; set by the server only |
+| `conversation_notes` | Internal staff notes | append-only; read with `conversations.view`, written with `conversations.reply` |
+| `message_templates` | Reusable replies (administrative or marketing) | write: `templates.manage` (managers, owners); WhatsApp approval status is not user-writable; **marketing cannot be sent until Phase 5** |
+| `email_accounts` | The practice's sending identity and inbound routing token | one per practice; `domain_status`, `status`, `inbound_token`, `last_error` are server-owned; changing the sender address resets verification; no secrets stored |
+| `message_suggestions` | A drafted reply for a person to approve | written by the server; one per inbound message; **email is never auto-replied** |
+
+Inbound email: `ingest_inbound_email` is duplicate-safe (event id and Message-ID), practice-scoped, attaches to a patient only when exactly one has that address (a shared address creates a new enquiry), and clears an "invalid" mark when the patient writes in. `record_email_status`: delivery moves forward only; a **bounce** marks the address invalid; a **spam complaint** withdraws email consent (marketing, reminders, recall, service messages), which blocks all further email to that patient, and raises a high-priority task.

@@ -48,9 +48,10 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 
 - No team-management screen or invitation email; no UI to add locations or practices (database, RPCs and permissions exist and are tested).
 - No inbox, patient CRM, consent ledger, audit log, email, automations, calendar, documents or PMS integrations yet (Phases 2–7).
-- Patients (Phase 2): no merge of two existing patients, no CSV import/export UI yet (the duplicate-safe import engine and review queue exist and are tested; the import screens are Phase 7), no inbox to read or send messages from a patient's profile (Phase 4), no UI to edit a patient's preferred location.
+- Patients (Phase 2): no merge of two existing patients, no CSV import/export UI yet (the duplicate-safe import engine and review queue exist and are tested; the import screens are Phase 7), no UI to edit a patient's preferred location.
 - Business details are edited for the **primary** location only until Knowledge Centre v2.
-- Nothing verified against real Meta or OpenAI.
+- Inbox (Phase 4): email untested against real Resend, attachments ignored, no WhatsApp templates, marketing sends blocked until Phase 5.
+- Nothing verified against real Meta, OpenAI or Resend.
 
 ## Documentation
 

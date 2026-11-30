@@ -54,4 +54,10 @@ See WHATSAPP_SETUP.md. Implemented: webhook verification and signature check, at
 
 ## Email (Phase 4)
 
-Resend or equivalent via the same channel abstraction as WhatsApp; not implemented.
+**Built, tested against fakes, NOT verified against real Resend.**
+
+- Sending: `src/lib/email/client.ts` (`EMAIL_MODE=live|mock`, like WhatsApp). Replies go from the practice's own verified address; threading via In-Reply-To; retryable provider errors are retried with backoff.
+- Receiving: `POST /api/webhooks/email` verifies a Svix-style signature on the raw body (5-minute tolerance), routes mail to a practice **only** by the unguessable token in the recipient address (`<token>@EMAIL_INBOUND_DOMAIN`), stores it through `ingest_inbound_email`, never copies the body into the event log, and acknowledges mail for unknown recipients without storing it.
+- Delivery events (delivered, bounced, complained) update the message; a bounce marks the address invalid; a spam complaint withdraws email consent.
+- **The assistant never sends email.** It drafts a suggestion (`message_suggestions`) that a person edits and sends; handovers and appointment-request tasks still happen.
+- Before pilot, on a development Resend account: confirm the real inbound payload shape (this code follows the documented event names), the signature scheme, and domain verification responses.

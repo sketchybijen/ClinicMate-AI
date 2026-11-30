@@ -211,7 +211,7 @@ end $$;
 
 -- ---------------------------------------------------------------------------
 -- Delivery outcome of an outbound email. A bounce marks the address invalid; a spam complaint
--- withdraws email consent for marketing, reminders and recall and raises a task for staff.
+-- withdraws email consent (marketing, reminders, recall and service messages) and raises a task for staff.
 -- Status only moves forward; duplicate events are ignored.
 -- ---------------------------------------------------------------------------
 create or replace function public.record_email_status(
@@ -251,7 +251,7 @@ begin
   elsif p_status = 'complained' then
     insert into public.consent_records (practice_id, patient_id, purpose, channel, status, source, evidence)
     select p_practice_id, v_patient, x.purpose, 'email', 'withdrawn', 'system', 'Reported our email as spam'
-      from (values ('marketing'), ('reminders'), ('recall')) as x(purpose);
+      from (values ('marketing'), ('reminders'), ('recall'), ('service_messages')) as x(purpose);
     insert into public.follow_up_tasks (practice_id, patient_id, title, kind, priority, dedupe_key)
     values (p_practice_id, v_patient, 'Patient reported our email as spam: do not email without checking', 'other', 'high', 'spam:' || v_message)
     on conflict (practice_id, dedupe_key) where dedupe_key is not null do nothing;
@@ -313,3 +313,115 @@ revoke execute on function public.resolve_message_suggestion(uuid, text) from pu
 grant execute on function public.assign_conversation(uuid, uuid) to authenticated;
 grant execute on function public.resolve_message_suggestion(uuid, text) to authenticated;
 revoke execute on function public.ingest_inbound_message(uuid, text, text, text, text, text, text, timestamptz, jsonb) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- apply_ai_decision v3: p_as_suggestion saves the drafted reply for a person instead of queueing it
+-- (used for email, which the assistant never sends by itself). Everything else is unchanged.
+-- ---------------------------------------------------------------------------
+drop function public.apply_ai_decision(uuid, uuid, uuid, text, jsonb, jsonb, text, text, jsonb, boolean);
+create or replace function public.apply_ai_decision(
+  p_practice_id uuid,
+  p_conversation_id uuid,
+  p_in_reply_to uuid,
+  p_body text,
+  p_ai_meta jsonb,
+  p_collected_fields jsonb,
+  p_handoff_reason text,
+  p_handoff_details text,
+  p_appointment jsonb,
+  p_pause_ai boolean default true,
+  p_as_suggestion boolean default false
+) returns jsonb
+language plpgsql set search_path = public as $$
+declare
+  v_patient uuid; v_wa_id text; v_queued jsonb; v_handoff uuid; v_appointment uuid; v_service uuid; v_name text;
+  v_lead uuid; v_service_name text; v_suggestion uuid;
+begin
+  perform set_config('clinicmate.actor', 'ai', true);
+
+  select c.patient_id, pt.wa_id into v_patient, v_wa_id
+    from public.conversations c join public.patients pt on pt.id = c.patient_id
+   where c.id = p_conversation_id and c.practice_id = p_practice_id;
+  if v_patient is null then
+    raise exception 'conversation not found for this practice' using errcode = 'P0002';
+  end if;
+
+  if p_as_suggestion then
+    -- Email: the assistant only DRAFTS. A person reviews and sends it; nothing is queued for delivery.
+    insert into public.message_suggestions (practice_id, conversation_id, in_reply_to, body, meta)
+    values (p_practice_id, p_conversation_id, p_in_reply_to, p_body, p_ai_meta)
+    on conflict (in_reply_to) do nothing
+    returning id into v_suggestion;
+    if v_suggestion is null then
+      return jsonb_build_object('duplicate', true);
+    end if;
+    v_queued := jsonb_build_object('message_id', null, 'job_id', null);
+  else
+    v_queued := public.queue_outbound_message(p_practice_id, p_conversation_id, p_body, 'ai', p_in_reply_to, null, p_ai_meta);
+    if (v_queued ->> 'duplicate')::boolean then
+      return jsonb_build_object('duplicate', true, 'message_id', v_queued ->> 'message_id');
+    end if;
+  end if;
+
+  if p_collected_fields is not null then
+    update public.conversations set collected_fields = p_collected_fields where id = p_conversation_id;
+  end if;
+
+  if p_handoff_reason is not null then
+    insert into public.handoffs (practice_id, conversation_id, reason, details)
+    values (p_practice_id, p_conversation_id, p_handoff_reason, left(p_handoff_details, 1000))
+    on conflict (conversation_id) where status = 'open' do nothing
+    returning id into v_handoff;
+
+    if p_pause_ai then
+      update public.conversations set ai_paused = true, ai_paused_reason = p_handoff_reason where id = p_conversation_id;
+    end if;
+
+    if v_handoff is not null then
+      insert into public.follow_up_tasks (practice_id, patient_id, title, kind, priority, dedupe_key)
+      values (p_practice_id, v_patient, 'Reply to patient: ' || replace(p_handoff_reason, '_', ' '), 'handover',
+              case when p_handoff_reason = 'urgent_clinical' then 'high' else 'normal' end, 'handoff:' || v_handoff)
+      on conflict (practice_id, dedupe_key) where dedupe_key is not null do nothing;
+    end if;
+  end if;
+
+  if p_appointment is not null then
+    v_name := nullif(btrim(p_appointment ->> 'customer_name'), '');
+    v_service_name := p_appointment ->> 'service_name';
+    select id into v_service from public.services
+     where id = nullif(p_appointment ->> 'service_id', '')::uuid and practice_id = p_practice_id;
+
+    insert into public.appointment_requests
+      (practice_id, patient_id, conversation_id, customer_name, whatsapp_number, service_id, service_name,
+       preferred_date, preferred_time, notes, status)
+    values
+      (p_practice_id, v_patient, p_conversation_id, v_name, v_wa_id, v_service, v_service_name,
+       (p_appointment ->> 'preferred_date')::date, p_appointment ->> 'preferred_time',
+       nullif(btrim(p_appointment ->> 'notes'), ''), 'PENDING')
+    returning id into v_appointment;
+
+    update public.patients set name = coalesce(name, v_name) where id = v_patient;
+    update public.conversations
+       set collected_fields = case when v_name is not null then jsonb_build_object('customer_name', v_name) else '{}'::jsonb end
+     where id = p_conversation_id;
+
+    insert into public.follow_up_tasks (practice_id, patient_id, title, kind, dedupe_key)
+    values (p_practice_id, v_patient, 'Confirm appointment request: ' || v_service_name, 'appointment_request', 'appt:' || v_appointment)
+    on conflict (practice_id, dedupe_key) where dedupe_key is not null do nothing;
+
+    select id into v_lead from public.leads
+     where patient_id = v_patient and status in ('new', 'contacted', 'awaiting_patient')
+     order by created_at desc limit 1;
+    if v_lead is not null then
+      insert into public.lead_activities (practice_id, lead_id, kind, body)
+      values (p_practice_id, v_lead, 'appointment_request', 'Requested: ' || v_service_name);
+      update public.leads set interest = coalesce(interest, left(v_service_name, 200)) where id = v_lead;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'duplicate', false, 'message_id', v_queued ->> 'message_id', 'job_id', v_queued ->> 'job_id',
+    'handoff_id', v_handoff, 'appointment_id', v_appointment, 'suggestion_id', v_suggestion
+  );
+end $$;
+revoke execute on function public.apply_ai_decision(uuid, uuid, uuid, text, jsonb, jsonb, text, text, jsonb, boolean, boolean) from public, anon, authenticated;

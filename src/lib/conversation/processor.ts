@@ -17,6 +17,8 @@ export interface InboundContext {
   optedOut: boolean;
   alreadyReplied: boolean;
   patientId?: string;
+  /** Email is never auto-replied: the assistant only drafts a suggestion for a person. */
+  channel?: "whatsapp" | "email";
 }
 
 export interface ProcessorStore {
@@ -24,7 +26,7 @@ export interface ProcessorStore {
   /** Queue an outbound AI reply; idempotent per inbound message. */
   /** Record that the patient asked us to stop messaging them (consent ledger: withdrawn, all messages). */
   recordOptOut?(input: { practiceId: string; patientId: string; messageId: string }): Promise<void>;
-  queueAiReply(input: { practiceId: string; conversationId: string; inReplyTo: string; body: string; meta?: Record<string, unknown>; effects?: Effects }): Promise<{ duplicate: boolean; jobId?: string | null }>;
+  queueAiReply(input: { practiceId: string; conversationId: string; inReplyTo: string; body: string; meta?: Record<string, unknown>; effects?: Effects; asSuggestion?: boolean }): Promise<{ duplicate: boolean; jobId?: string | null }>;
 }
 
 export interface GeneratedReply { body: string; meta?: Record<string, unknown>; effects?: Effects }
@@ -40,7 +42,8 @@ export type ProcessOutcome =
   | "skipped_already_replied"
   | "awaiting_ai"
   | "no_reply"
-  | "reply_queued";
+  | "reply_queued"
+  | "suggestion_saved";
 
 export async function processInboundMessage(
   messageId: string,
@@ -64,7 +67,8 @@ export async function processInboundMessage(
   if (!reply) return { outcome: "no_reply" };
   const queued = await deps.store.queueAiReply({
     practiceId: ctx.message.practiceId, conversationId: ctx.message.conversationId,
-    inReplyTo: ctx.message.id, body: reply.body, meta: reply.meta, effects: reply.effects,
+    inReplyTo: ctx.message.id, body: reply.body, meta: reply.meta, effects: reply.effects, asSuggestion: ctx.channel === "email",
   });
-  return { outcome: queued.duplicate ? "skipped_already_replied" : "reply_queued", replyJobId: queued.jobId };
+  if (queued.duplicate) return { outcome: "skipped_already_replied" };
+  return ctx.channel === "email" ? { outcome: "suggestion_saved" } : { outcome: "reply_queued", replyJobId: queued.jobId };
 }

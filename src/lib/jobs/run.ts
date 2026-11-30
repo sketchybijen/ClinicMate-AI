@@ -1,6 +1,9 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createDeliveryStore, createJobStore, createProcessorStore } from "@/lib/database/messaging";
+import { createDeliveryStore, createJobStore, createProcessorStore, messageChannel } from "@/lib/database/messaging";
+import { createEmailDeliveryStore } from "@/lib/database/email";
+import { deliverOutboundEmail } from "@/lib/email/delivery";
+import { getEmailProvider } from "@/lib/email/client";
 import { createReceptionistStore } from "@/lib/database/ai";
 import { createReceptionist } from "@/lib/ai/receptionist";
 import { getAiProvider } from "@/lib/ai/provider-factory";
@@ -31,7 +34,13 @@ export function buildHandlers(options: { generateReply?: ReplyGenerator } = {}):
       return result;
     },
     async send_message(payload, ctx) {
-      const result = await deliverOutboundMessage(messageIdOf(payload), { store: deliveryStore, decrypt: decryptSecret }, ctx);
+      const messageId = messageIdOf(payload);
+      if ((await messageChannel(db, messageId)) === "email") {
+        const sent = await deliverOutboundEmail(messageId, { store: createEmailDeliveryStore(db), provider: getEmailProvider() }, ctx);
+        if (sent.outcome === "missing") throw new PermanentJobError("Outbound message no longer exists");
+        return sent;
+      }
+      const result = await deliverOutboundMessage(messageId, { store: deliveryStore, decrypt: decryptSecret }, ctx);
       if (result.outcome === "missing") throw new PermanentJobError("Outbound message no longer exists");
       return result;
     },

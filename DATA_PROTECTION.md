@@ -49,6 +49,7 @@ Not yet built: documents, email, automations, appointments (Phases 4–7).
 - Service messages (replying to a patient who messaged us; appointment reminders the patient expects) are not marketing.
 - **Marketing and promotional messages need valid consent** (PECR/UK GDPR; WhatsApp opt-in policy). **Imported or synchronised contact details are never treated as marketing consent.** Consent is recorded only from evidence (the patient's own opt-in, with source, wording and timestamp) in a consent ledger (Phase 2) and checked by a single eligibility function before any automated send (Phase 5): consent, suppression/opt-out, WhatsApp 24-hour window and template rules, quiet hours, frequency caps, maximum attempts, stop conditions.
 - Every automation supports manual-approval mode (default) and automatic mode, idempotency keys and an audit trail.
+- **Email (PECR):** replies to a patient who wrote to us are service communications; the assistant never emails by itself; staff replies are blocked when the patient has withdrawn service email or reported our email as spam; **marketing templates cannot be sent** until the consent and suppression checks of Phase 5. Bounced addresses are marked invalid and not used again until the patient writes from them.
 - Opt-out: a patient sending STOP/UNSUBSCRIBE (whole-message match; "cancel" is not a keyword) is recorded in the consent ledger and the stop flag is set immediately; no confirmation message is sent yet (Phase 4/5). Staff can record a withdrawal or a fresh opt-in with evidence.
 
 ## Subject rights (design targets)

@@ -103,3 +103,21 @@ All endpoints use the standard envelope, derive the practice from the signed-in 
 | GET | `/api/team` | `patients.view` | People who can work in this practice (members and organisation owners), for assignee pickers |
 
 Errors specific to the CRM: **409 `possible_duplicate`** (create) with candidate `details`; 409 `conflict` (contact clash, review already resolved); 422 `validation_error` for invalid phone/email/date of birth, an assignee without access to the practice, or a consent grant without evidence.
+
+
+## Unified inbox (Phase 4)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/api/inbox` | `conversations.view` | Conversations, newest first. Query: `channel`, `status` (open default), `assigned` (me, unassigned, uuid), `needsAttention`, `limit`, `offset` |
+| GET | `/api/conversations/[id]` | `conversations.view` | Conversation with messages, internal notes, pending assistant suggestion, patient summary and `replyBlockedReason` |
+| POST | `/api/conversations/[id]/reply` | `conversations.reply` | Body `{body, templateId?, suggestionId?}`. Sends on the conversation's channel. 409: `opted_out`, `window_closed` (WhatsApp), `email_not_configured`, `email_not_verified`, `no_valid_email`; 422 `marketing_blocked` |
+| POST | `/api/conversations/[id]/assign` | `conversations.manage` | `{userId \| null}`. 422 if the person cannot work in the practice |
+| POST | `/api/conversations/[id]/notes` | `conversations.reply` | `{body}`: internal, never sent |
+| POST | `/api/conversations/[id]/status`, `/read` | `conversations.manage` | Open/close; clear unread |
+| POST | `/api/suggestions/[id]/resolve` | `conversations.reply` | `{status: used \| dismissed}` |
+| GET, POST | `/api/templates` | view: `conversations.view`; write: `templates.manage` | Message templates (placeholders `{{first_name}}`, `{{full_name}}`, `{{practice_name}}`; unknown ones are refused) |
+| PATCH, DELETE | `/api/templates/[id]` | `templates.manage` | |
+| GET, PUT | `/api/email-account` | any member / `integrations.manage` | Sending identity. Verification fields are server-owned |
+| POST | `/api/email-account/verify` | `integrations.manage` | Asks the email provider whether the domain is verified. 409 `domain_not_verified` |
+| POST | `/api/webhooks/email` | Svix signature | Inbound mail and delivery events. Routed **only** by the recipient's inbound token. Not verified against real Resend |

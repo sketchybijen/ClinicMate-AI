@@ -159,5 +159,16 @@ Delivered: one scoped, versioned `knowledge_items` store (organisation-shared, p
 - Clinical review applies after publish (the wording is live to staff but unused by the assistant until reviewed).
 - Urgent/clinical wording still needs clinician sign-off; the prompt rule for quote-only wording is a draft.
 
-### Next: Phase 4 — Unified inbox, WhatsApp provider hardening, email, assignment
+### Phase 4 — Unified inbox, email, assignment: complete (2026-11-30), with the gaps below
+
+Migrations 16–17; email provider/webhook layer; inbox, assignment, notes, templates and email-settings API and screens. tsc, eslint, `next build` clean; 1,183 tests pass.
+
+Known incomplete:
+- Email (Resend) is tested only against fakes; the webhook payload and signature shapes follow the docs and are unverified against the real service.
+- Screens have never been run in a browser; supabase-js calls and PostgREST embeds are unverified against a real project.
+- Email attachments are ignored (Phase 7). WhatsApp templates / out-of-window sending are not built. Marketing templates cannot be sent until Phase 5.
+- The assistant answers for the primary location unless the conversation has a location. No confirmation reply on STOP.
+- Handover reasons are shown as prettified codes and may read awkwardly.
+
+### Next: Phase 5 (Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

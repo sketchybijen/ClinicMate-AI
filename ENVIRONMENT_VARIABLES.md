@@ -17,7 +17,11 @@ Copy `.env.example` to `.env.local` for development. Never commit real values. O
 | `OPENAI_API_KEY` | Live AI | Server | OpenAI key. Use an account/project with no-training, zero-retention terms (DATA_PROTECTION.md) |
 | `OPENAI_MODEL` | No | Server | Model id (check the current default in `.env.example`) |
 | `AI_MODE` | No | Server | `mock` (default, offline) or `live` |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Email (Phase 4) | Server | Outbound email |
+| `RESEND_API_KEY` | Live email | Server | Resend API key (sending and domain checks) |
+| `EMAIL_MODE` | No | Server | `mock` (default; nothing sent) or `live` |
+| `EMAIL_WEBHOOK_SECRET` | Live email | Server | Svix signing secret (`whsec_...`) for `POST /api/webhooks/email`. Without it the webhook refuses everything |
+| `EMAIL_INBOUND_DOMAIN` | Live email | Server | Domain that receives patient mail; each practice's address is `<inbound token>@<domain>` |
+| `EMAIL_FROM` | No | Server | Default sender for system notifications (patient replies use the practice's own address) |
 | `CRON_SECRET` | Production | Server | Bearer token for `/api/cron/*` |
 | `SENTRY_DSN` | Optional | Server | Error reporting. If enabled, scrub PII |
 

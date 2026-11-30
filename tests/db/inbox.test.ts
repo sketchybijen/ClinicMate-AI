@@ -159,18 +159,19 @@ describe("delivery outcomes", () => {
     expect((await emailStatus(A.practiceId, "<nope@x>", "delivered")).updated).toBe(0);
   });
 
-  it("a spam complaint withdraws email consent for marketing, reminders and recall and raises a high-priority task", async () => {
+  it("a spam complaint withdraws email consent (including service messages) and raises a high-priority task", async () => {
     const m = await email(A.practiceId, "complainer@example.com");
     const id = await outbound(A.practiceId, m.conversation_id);
     await emailStatus(A.practiceId, id, "complained", "complainer@example.com");
     const purposes = (await q<{ purpose: string; channel: string; status: string }>("select purpose, channel, status from consent_records where patient_id = $1 order by purpose", [m.patient_id])).rows;
     expect(purposes).toEqual([
       { purpose: "marketing", channel: "email", status: "withdrawn" }, { purpose: "recall", channel: "email", status: "withdrawn" }, { purpose: "reminders", channel: "email", status: "withdrawn" },
+      { purpose: "service_messages", channel: "email", status: "withdrawn" },
     ]);
     expect((await q<{ priority: string }>("select priority from follow_up_tasks where patient_id = $1", [m.patient_id])).rows).toEqual([{ priority: "high" }]);
     expect((await svc(async () => (await q<{ s: string }>("select public.consent_status($1,'marketing','email') as s", [m.patient_id])).rows[0].s))).toBe("withdrawn");
     await emailStatus(A.practiceId, id, "complained", "complainer@example.com");          // replay: nothing doubles
-    expect((await q("select 1 from consent_records where patient_id = $1", [m.patient_id])).rows).toHaveLength(3);
+    expect((await q("select 1 from consent_records where patient_id = $1", [m.patient_id])).rows).toHaveLength(4);
   });
 });
 
@@ -298,5 +299,38 @@ describe("tenant isolation and anonymous access", () => {
       await expect(as(db, { kind: "anon" }, () => q(`select * from ${t}`)), t).rejects.toThrow(/permission denied/);
     }
     await expect(as(db, { kind: "anon" }, () => q("select public.assign_conversation($1,null)", [randomUUID()]))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("the assistant never sends email by itself", () => {
+  it("apply_ai_decision as a suggestion saves a draft, queues NO message and no send job, yet still raises handovers and appointment tasks", async () => {
+    const m = await email(A.practiceId, "assistant.email@example.com", { body: "My tooth hurts" });
+    const apply = () => svc(async () => (await q<{ r: { duplicate: boolean; suggestion_id: string | null; message_id: string | null; handoff_id: string | null } }>(
+      "select public.apply_ai_decision($1,$2,$3,$4,'{\"intent\":\"clinical\"}'::jsonb,null,'clinical_concern','x',null,true,true) as r",
+      [A.practiceId, m.conversation_id, m.message_id, "Thanks for letting us know; the team will contact you."])).rows[0].r);
+    const first = await apply();
+    expect(first.duplicate).toBe(false);
+    expect(first.suggestion_id).toBeTruthy();
+    expect(first.message_id).toBeNull();
+    expect(first.handoff_id).toBeTruthy();
+    expect((await q("select 1 from messages where conversation_id = $1 and direction = 'outbound'", [m.conversation_id])).rows).toHaveLength(0);
+    expect((await q("select 1 from jobs where type = 'send_message' and practice_id = $1 and payload->>'conversation_id' = $2", [A.practiceId, m.conversation_id])).rows).toHaveLength(0);
+    expect((await q<{ body: string; status: string; meta: { intent: string } }>("select body, status, meta from message_suggestions where conversation_id = $1", [m.conversation_id])).rows)
+      .toEqual([{ body: "Thanks for letting us know; the team will contact you.", status: "pending", meta: { intent: "clinical" } }]);
+    expect((await q<{ title: string }>("select title from follow_up_tasks where patient_id = $1", [m.patient_id])).rows).toEqual([{ title: "Reply to patient: clinical concern" }]);
+    expect((await q<{ ai_paused: boolean }>("select ai_paused from conversations where id = $1", [m.conversation_id])).rows[0].ai_paused).toBe(true);
+    const again = await apply();
+    expect(again.duplicate).toBe(true);
+    expect((await q("select 1 from message_suggestions where conversation_id = $1", [m.conversation_id])).rows).toHaveLength(1);
+  });
+
+  it("the same call for WhatsApp (not a suggestion) still queues the reply as before", async () => {
+    const w = await whatsapp(A.practiceId, "447700901777");
+    const msg = (await q<{ id: string }>("select id from messages where conversation_id = $1 and direction = 'inbound'", [w.conversation_id])).rows[0].id;
+    const r = await svc(async () => (await q<{ r: { message_id: string | null; suggestion_id: string | null } }>(
+      "select public.apply_ai_decision($1,$2,$3,'Our opening hours are 9 to 5','{}'::jsonb,null,null,null,null) as r", [A.practiceId, w.conversation_id, msg])).rows[0].r);
+    expect(r.message_id).toBeTruthy();
+    expect(r.suggestion_id).toBeNull();
+    expect((await q("select 1 from message_suggestions where conversation_id = $1", [w.conversation_id])).rows).toHaveLength(0);
   });
 });

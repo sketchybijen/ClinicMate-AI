@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FlaskConical, PhoneCall } from "lucide-react";
+import { FlaskConical, Mail, PhoneCall } from "lucide-react";
 import { requirePracticeContext } from "@/lib/api/auth";
 import { can } from "@/lib/auth/permissions";
 import { publicEnv } from "@/lib/env";
@@ -82,6 +83,15 @@ export default async function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Link href="/dashboard/settings/email" className="block">
+        <Card className="transition-colors hover:bg-muted/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><Mail className="size-4" /> Email</CardTitle>
+            <CardDescription>Set the sender address and see where patient replies arrive.</CardDescription>
+          </CardHeader>
+        </Card>
+      </Link>
 
       <Card>
         <CardHeader>

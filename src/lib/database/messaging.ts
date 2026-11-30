@@ -93,11 +93,11 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
     async getInboundContext(messageId): Promise<InboundContext | null> {
       const { data: m } = must(await db
         .from("messages")
-        .select("id, practice_id, conversation_id, direction, message_type, body, conversations(ai_paused, patient_id, patients(opted_out))")
+        .select("id, practice_id, conversation_id, direction, message_type, body, conversations(ai_paused, patient_id, channel, patients(opted_out))")
         .eq("id", messageId).maybeSingle()
         .overrideTypes<{
           id: string; practice_id: string; conversation_id: string; direction: string; message_type: string; body: string;
-          conversations: { ai_paused: boolean; patient_id: string; patients: { opted_out: boolean } | null } | null;
+          conversations: { ai_paused: boolean; patient_id: string; channel: "whatsapp" | "email"; patients: { opted_out: boolean } | null } | null;
         }>());
       if (!m || !m.conversations) return null;
 
@@ -114,6 +114,7 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
         optedOut: m.conversations.patients?.opted_out ?? false,
         alreadyReplied: (reply.count ?? 0) > 0,
         patientId: m.conversations.patient_id,
+        channel: m.conversations.channel,
       };
     },
     async recordOptOut({ practiceId, patientId, messageId }) {
@@ -123,7 +124,7 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
         source: "stop_keyword", evidence: `Patient sent STOP on WhatsApp (message ${messageId})`,
       }));
     },
-    async queueAiReply({ practiceId, conversationId, inReplyTo, body, meta, effects }) {
+    async queueAiReply({ practiceId, conversationId, inReplyTo, body, meta, effects, asSuggestion }) {
       // One transaction: reply + collected fields + handover/pause + appointment request. Idempotent per inbound message.
       const { data } = must(await db.rpc("apply_ai_decision", {
         p_practice_id: practiceId, p_conversation_id: conversationId, p_in_reply_to: inReplyTo, p_body: body, p_ai_meta: meta ?? null,
@@ -132,6 +133,7 @@ export function createProcessorStore(db: SupabaseClient): ProcessorStore {
         p_appointment: effects?.appointment ?? null,
         // Sensitive handovers pause the AI; "information not available" ones do not.
         p_pause_ai: effects?.handoff?.pauseAi ?? true,
+        p_as_suggestion: asSuggestion ?? false,
       }));
       return { duplicate: Boolean(data?.duplicate), jobId: data?.job_id ?? null };
     },
@@ -145,4 +147,11 @@ export async function queueStaffMessage(db: SupabaseClient, input: { practiceId:
     p_sender_type: "staff", p_in_reply_to: null, p_sent_by: input.userId, p_ai_meta: null,
   }));
   return { messageId: data.message_id as string, jobId: data.job_id as string };
+}
+
+/** Which channel a queued outbound message belongs to (decides how it is delivered). */
+export async function messageChannel(db: SupabaseClient, messageId: string): Promise<"whatsapp" | "email" | null> {
+  const { data } = must(await db.from("messages").select("conversations(channel)").eq("id", messageId).maybeSingle()
+    .overrideTypes<{ conversations: { channel: "whatsapp" | "email" } | null }>());
+  return data?.conversations?.channel ?? null;
 }
