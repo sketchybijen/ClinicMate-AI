@@ -111,6 +111,9 @@ create policy appointments_update on public.appointments for update to authentic
 create policy appointment_reminders_select on public.appointment_reminders for select to authenticated
   using (public.has_practice_permission(practice_id, 'appointments.view'));
 
+-- Supabase grants new tables to the API roles by default, so every table is taken away first
+-- and only the intended columns are given back.
+revoke all on public.practitioners, public.appointments, public.appointment_reminders from anon, authenticated;
 grant select on public.practitioners, public.appointments, public.appointment_reminders to authenticated;
 grant insert (practice_id, user_id, display_name, kind, colour, is_active) on public.practitioners to authenticated;
 grant update (user_id, display_name, kind, colour, is_active) on public.practitioners to authenticated;

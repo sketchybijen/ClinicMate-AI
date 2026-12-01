@@ -11,6 +11,7 @@ import { processInboundMessage, type ReplyGenerator } from "@/lib/conversation/p
 import { deliverOutboundMessage } from "@/lib/whatsapp/delivery";
 import { decryptSecret } from "@/lib/security/crypto";
 import { createReminderStore } from "@/lib/database/appointments";
+import { processImportBatch } from "@/lib/imports/run";
 import { buildReminderText } from "@/lib/appointments/reminder";
 import { PermanentJobError, runJobs, type JobHandler, type RunResult } from "./worker";
 
@@ -42,6 +43,19 @@ export function buildHandlers(options: { generateReply?: ReplyGenerator } = {}):
       if (plan.action !== "send") return { outcome: "skipped", reason: plan.reason };
       const queued = await reminders.queue(payload.reminder_id, plan.conversation_id, buildReminderText(plan));
       return { outcome: queued.duplicate ? "duplicate" : "queued", channel: plan.channel };
+    },
+    async import_patients(payload) {
+      if (typeof payload.run_id !== "string") throw new PermanentJobError("Job payload is missing run_id");
+      const runId = payload.run_id;
+      // One batch per job run, then queue the next: a large file never depends on one long request.
+      const result = await processImportBatch(db, runId);
+      if (!result.done) {
+        await db.from("jobs").insert({
+          practice_id: result.practiceId, type: "import_patients", payload: { run_id: runId },
+          dedupe_key: `import:${runId}:${Date.now()}`,
+        });
+      }
+      return result;
     },
     async send_message(payload, ctx) {
       const messageId = messageIdOf(payload);

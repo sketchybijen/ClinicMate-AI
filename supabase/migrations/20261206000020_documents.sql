@@ -141,6 +141,9 @@ create policy documents_update on public.documents for update to authenticated
   );
 -- No delete policy: a document is soft-deleted through delete_document().
 
+-- Supabase grants new tables to the API roles by default, so every table is taken away first
+-- and only the intended columns are given back.
+revoke all on public.documents, public.storage_deletions from anon, authenticated;
 grant select on public.documents to authenticated;
 grant insert (practice_id, patient_id, category, title, file_name, mime_type, size_bytes, storage_path, status, source)
   on public.documents to authenticated;

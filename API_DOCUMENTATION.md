@@ -157,3 +157,28 @@ Errors specific to the CRM: **409 `possible_duplicate`** (create) with candidate
 | PATCH | `/api/documents/[id]` | `documents.upload` | `{title?, category?}`. 403 when making something clinical without the permission |
 | DELETE | `/api/documents/[id]` | `documents.upload` | `{reason?}`. Soft delete; the file is queued for removal. 403 for someone else's upload unless you are a manager |
 | GET | `/api/cron/purge` | `CRON_SECRET` | Now also clears abandoned uploads and removes queued files from the bucket |
+
+## CSV imports and exports (Phase 7b)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| POST | `/api/imports/preview` | `patients.import` | `{fileName, csv, mapping?, hasHeaderRow?}` -> detected columns, the first rows as read, and every row that cannot be read. **Writes nothing** |
+| POST | `/api/imports` | `patients.import` | Stages the readable rows and starts the background job. Returns the run, how many were staged and which rows were skipped (with reasons). 422: `invalid_csv`, `too_many_rows`, `no_columns_mapped`, `nothing_to_import` |
+| GET | `/api/imports` | `patients.import` | Recent imports and how they went |
+| GET | `/api/imports/[id]` | `patients.import` | Progress: processed, created, linked, needing review, failed, and error rows |
+| GET | `/api/patients/export` | `patients.export` | `status`, `limit`. A CSV download of the patient list with primary contact details. Recorded in the audit log **before** the file is handed over; cells that a spreadsheet would treat as a formula are written as text |
+
+Columns are matched from the heading row (first name, surname, DOB, mobile, phone, email, patient reference, with the usual aliases) and can be overridden per field. Dates are read as ISO, UK order (05/06/1990 is 5 June) or written months; anything unreadable is reported by row number rather than guessed.
+
+## Integrations (Phase 7c)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/api/integrations` | any member | Connections, their status and last sync. Credentials are never returned |
+| PUT | `/api/integrations` | `integrations.manage` | `{provider, settings, syncPatients}`. Changing the settings disconnects it until the credentials are entered again |
+| PUT | `/api/integrations/[provider]/credentials` | `integrations.manage` | `{credentials:{...}}`. Tested **before** it is saved; stored encrypted and never shown again. 422 `connection_failed` |
+| DELETE | `/api/integrations/[provider]/credentials` | `integrations.manage` | Disconnect: the stored key is removed |
+| POST | `/api/integrations/[provider]/sync` | `integrations.manage` | Fetch what changed and stage it as an import run. 422 `sync_failed` |
+| GET | `/api/cron/sync` | `CRON_SECRET` | The daily pull for every connected practice (one failure never stops the others) |
+
+**No real practice-management vendor is implemented.** `mock_pms` returns synthetic records (`@example.invalid` addresses, 07700 900xxx numbers) so the whole path can be exercised. The adapter contract is in `src/lib/integrations/adapter.ts`; writing back to an external system is out of scope.

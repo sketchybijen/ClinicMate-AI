@@ -62,6 +62,16 @@ See WHATSAPP_SETUP.md. Implemented: webhook verification and signature check, at
 - **The assistant never sends email.** It drafts a suggestion (`message_suggestions`) that a person edits and sends; handovers and appointment-request tasks still happen.
 - Before pilot, on a development Resend account: confirm the real inbound payload shape (this code follows the documented event names), the signature scheme, and domain verification responses.
 
+## Practice management systems (Phase 7c)
+
+**Contract defined, mock adapter only. NO REAL VENDOR IS IMPLEMENTED.**
+
+- ClinicMate reads from a practice management system and never writes back to it.
+- An adapter (`src/lib/integrations/adapter.ts`) turns the other system's patients into one shape; everything after that is the staged import machinery, so a sync links certain matches, sends uncertain ones to the review queue and creates only clear non-matches. Nothing staff have entered is overwritten.
+- Credentials are encrypted with `WHATSAPP_TOKEN_ENCRYPTION_KEY` (AES-256-GCM), tested before they are saved, never returned by any route and never logged.
+- `mock_pms` is a synthetic system for testing: `@example.invalid` addresses and 07700 900xxx numbers, which are reserved for fiction.
+- Before pilot, for any real vendor: agree a data-processing position with them, confirm their API's rate limits and paging, map their patient statuses onto ours, and decide what "changed since" means in their system.
+
 ## Supabase Storage (patient documents)
 
 **Built, tested against fakes, NOT verified against a real bucket.**

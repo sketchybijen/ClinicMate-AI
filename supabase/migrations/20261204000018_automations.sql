@@ -54,6 +54,9 @@ create policy automation_rules_update on public.automation_rules for update to a
   with check (public.has_practice_permission(practice_id, 'automations.manage'));
 create policy automation_rules_delete on public.automation_rules for delete to authenticated
   using (public.has_practice_permission(practice_id, 'automations.manage'));
+-- Supabase grants new tables to the API roles by default, so every table is taken away first
+-- and only the intended columns are given back.
+revoke all on public.automation_rules from anon, authenticated;
 grant select on public.automation_rules to authenticated;
 grant insert (practice_id, rule_type, enabled, threshold_hours, priority, assigned_to) on public.automation_rules to authenticated;
 grant update (enabled, threshold_hours, priority, assigned_to) on public.automation_rules to authenticated;

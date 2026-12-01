@@ -54,6 +54,8 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 - Automations (Phase 5): run daily, create tasks only; recall automation waits for appointments (Phase 6).
 - Appointments (Phase 6): own diary only (no PMS sync), daily day-before reminders, no confirmation replies, no opening-hours or leave checks.
 - Documents (Phase 7a): untested against a real storage bucket, no virus scanning, no in-browser preview, no bulk upload.
+- Imports (Phase 7b): patients only, 20,000 rows per file, no undo.
+- Integrations (Phase 7c): no real practice-management system is implemented, only a mock one; sync is read-only.
 - Nothing verified against real Meta, OpenAI, Resend or Supabase Storage.
 
 ## Documentation

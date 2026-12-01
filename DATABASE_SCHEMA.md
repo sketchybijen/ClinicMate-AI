@@ -17,6 +17,8 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
 | **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
 | **`20261203000016_inbox`** | Conversation channel, subject, assignee, location; email message ids and statuses; `conversation_notes`, `message_templates`, `email_accounts`, `message_suggestions`; permission `templates.manage` |
+| **`20261208000022_integrations`** | `integrations` (encrypted credentials, server-owned status); `import_runs.kind` gains `pms_patients`; `set_integration_credentials`, `record_integration_sync` |
+| **`20261207000021_imports`** | `import_runs`, `import_rows`; permission `patients.import`; `start_import_run`, `claim_import_rows`, `record_import_row`, `finish_import_run`, `log_export` |
 | **`20261206000020_documents`** | `documents`, `storage_deletions`; clinical gating; `delete_document`, `log_document_access`, `abandon_stale_uploads` |
 | **`20261205000019_appointments`** | `practitioners`, `appointments`, `appointment_reminders`; double-booking guard; reminder engine (`run_reminders`, `prepare_reminder`, `queue_reminder_message`) |
 | **`20261204000018_automations`** | `automation_rules`; `messages.purpose`; task kinds `new_lead`, `awaiting_patient`; `run_automations`, `can_contact`, `queue_marketing_message` |
@@ -192,3 +194,29 @@ Files live in a **private** Supabase Storage bucket (`patient-documents`). The d
 | `abandon_stale_uploads()` | Upload links nobody used | pending rows older than a day are deleted, which queues their files |
 
 Uploads are two steps and the file never passes through the application server: `POST /api/documents/upload-url` writes the row through the user's own session (so RLS decides) and returns one signed URL valid for two minutes; the browser PUTs the file; `POST /api/documents/[id]/confirm` asks storage what actually arrived and records the **stored** size before the document becomes visible.
+
+## CSV imports and exports (Phase 7b)
+
+An import is a staged, resumable job rather than one long request, so a large file cannot be half-applied by a timeout.
+
+| Object | Purpose | Notable rules |
+|---|---|---|
+| `patients.import` | New permission | owners and practice managers only: an import writes many records at once |
+| `import_runs` | One row per import: file name, mapping, counts, errors | readable with `patients.import`; written only by the server (no insert/update policy); `errors` holds row **numbers** and reasons, never values, capped at 100 |
+| `import_rows` | The staged rows while the run lasts | **no policy and no grants**: staged personal data is never readable by a user; each row's payload is emptied as it is recorded and all rows are deleted when the run ends |
+| `start_import_run()` | Stages rows and queues one `import_patients` job | refuses an empty file and more than 20,000 rows |
+| `claim_import_rows()` / `record_import_row()` | A batch at a time, counted once | recording a row twice cannot double-count; the first outcome stands |
+| `finish_import_run()` | Ends the run and deletes the staged rows | records a run-level failure as row 0 |
+| `log_export()` | Records who exported the patient list and how many rows | needs `patients.export`; the exported data is never copied into the log |
+
+Each row goes through the same duplicate-safe intake engine staff use, in batch mode: a certain match is **linked** (blanks filled, nothing overwritten), an uncertain one waits in the **review queue**, only a clear non-match **creates** a patient. Imported details are `source = 'csv_import'`, which the consent ledger can never treat as a grant.
+
+## Integrations (Phase 7c)
+
+| Object | Purpose | Notable rules |
+|---|---|---|
+| `integrations` | One row per practice per external system | members see status and settings; `integrations.manage` changes them; **credentials are encrypted (AES-256-GCM) and the column is granted to nobody**, so no signed-in user can read them |
+| server-owned fields | `status`, `credentials_encrypted`, `last_sync_at`, `last_sync_run_id`, `last_error` | not granted for update: an attempt is refused, not quietly ignored. Changing the settings disconnects the integration until the credentials are entered again |
+| sync | Records are staged as an `import_runs` row with `kind = 'pms_patients'` | the same duplicate-safe intake as a CSV import: link, create, or send to the review queue; synced details are `source = 'pms_sync'`, which is never consent |
+
+Every table added in Phases 5–7 now begins with `revoke all ... from anon, authenticated`, because Supabase's default privileges grant new tables to the API roles; only the intended columns are granted back.

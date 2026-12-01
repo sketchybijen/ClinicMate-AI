@@ -204,5 +204,26 @@ Known incomplete:
 - Uploading from the documents page files a practice document; patient documents are uploaded from the patient's profile. The patient card has no rename.
 - Screens have never been run in a browser.
 
-### Next: Phase 7b — CSV import/export screens, then 7c integration adapters (old Phase 4 text below is kept for reference)
+### Phase 7b — CSV import and export: complete (2026-12-01), with the gaps below
+
+Migration 21; CSV reader, column mapping, preview, staged resumable import through the duplicate-safe intake engine, patient CSV export, import wizard and export control.
+
+Known incomplete:
+- At most 20,000 rows and 5 MB per file; the file is sent as text in one request rather than uploaded to storage.
+- Patients only: no import of appointments, treatments or documents.
+- Dates are read as ISO, UK order or written months; anything else is reported by row number rather than guessed.
+- No undo for an import (rows that matched go to the review queue, so nothing is silently merged, but a created patient must be removed by hand).
+- Screens have never been run in a browser.
+
+### Phase 7c — Integration adapters: complete (2026-12-01), with the gaps below
+
+Migration 22; adapter contract, encrypted credentials, read-only patient sync reusing the import machinery, daily sync cron, connection screen.
+
+Known incomplete:
+- **No real practice-management vendor is implemented**: only a mock system with synthetic records.
+- Patients only (no appointments), read-only (never writes back), and the sync is a full or "since last sync" pull with no paging or conflict reporting beyond the review queue.
+- `last_sync_at` advances even when the external system returns nothing, so an adapter without a reliable "changed since" filter would re-send everything.
+- Screens have never been run in a browser.
+
+### Next: Phase 8 — End-to-end tests, security review, documentation, pilot checklist (old Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

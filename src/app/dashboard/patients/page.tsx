@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { OptedOutBadge, StatusBadge } from "@/components/patients/shared";
+import { ExportPatients } from "@/components/imports/export-button";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Patients" };
@@ -53,10 +54,15 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-semibold tracking-tight">Patients</h1>
           <p className="text-sm text-muted-foreground">Everyone who has contacted the practice or been added by staff.</p>
         </div>
-        {canEdit && (
-          <Button render={<Link href="/dashboard/patients/new" />}><Plus className="size-4" /> Add patient</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {can(ctx, "patients.import") && <Button variant="outline" render={<Link href="/dashboard/patients/import" />}>Import patients</Button>}
+          {canEdit && (
+            <Button render={<Link href="/dashboard/patients/new" />}><Plus className="size-4" /> Add patient</Button>
+          )}
+        </div>
       </div>
+
+      {can(ctx, "patients.export") && <ExportPatients />}
 
       {reviews.length > 0 && (
         <Link href="/dashboard/patients/reviews" className="block rounded-xl border border-warning bg-warning/20 px-4 py-3 text-sm font-medium hover:bg-warning/30">

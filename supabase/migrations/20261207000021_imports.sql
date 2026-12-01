@@ -10,6 +10,15 @@
 -- Nothing an import brings in is ever treated as consent: `source = 'csv_import'` cannot grant consent
 -- (see the consent ledger), and imported people are not messaged by any automation.
 
+-- A dedicated permission: importing writes many patient records at once, so it is kept to the
+-- people who are accountable for the list (owners and practice managers), not everyone who may
+-- edit a single patient.
+insert into public.permissions (key, description) values
+  ('patients.import', 'Import patients from a file');
+insert into public.role_permissions (role, permission) values
+  ('organisation_owner', 'patients.import'),
+  ('practice_manager', 'patients.import');
+
 create table public.import_runs (
   id uuid primary key default gen_random_uuid(),
   practice_id uuid not null references public.practices (id) on delete cascade,
@@ -60,6 +69,9 @@ alter table public.import_rows enable row level security;   -- no policy: staged
 -- Staff see the progress and the outcome of their practice's imports; the server does the writing.
 create policy import_runs_select on public.import_runs for select to authenticated
   using (public.has_practice_permission(practice_id, 'patients.import'));
+-- Supabase grants new tables to the API roles by default, so every table is taken away first
+-- and only the intended columns are given back.
+revoke all on public.import_runs, public.import_rows from anon, authenticated;
 grant select on public.import_runs to authenticated;
 revoke all on public.import_rows from anon, authenticated;
 
@@ -150,6 +162,25 @@ begin
   return jsonb_build_object('run_id', r.id, 'status', r.status, 'created', r.created_count, 'linked', r.linked_count,
                             'review', r.review_count, 'failed', r.failed_count, 'processed', r.processed_rows, 'total', r.total_rows);
 end $$;
+
+-- Exports are recorded: who took a copy of the patient list, when, and how many rows. The data
+-- itself is never copied into the log.
+create or replace function public.log_export(p_practice_id uuid, p_kind text, p_count integer)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.has_practice_permission(p_practice_id, 'patients.export') then
+    raise exception 'you cannot export patient data' using errcode = '42501';
+  end if;
+  if p_kind not in ('patients_csv') then
+    raise exception 'unknown export' using errcode = '22023';
+  end if;
+  insert into public.audit_logs (practice_id, actor_user_id, actor_type, action, entity_type, entity_id, metadata)
+  values (p_practice_id, auth.uid(), public.audit_actor_type(), 'patients.export', 'practice', p_practice_id,
+          jsonb_build_object('kind', p_kind, 'rows', greatest(coalesce(p_count, 0), 0)));
+end $$;
+
+revoke execute on function public.log_export(uuid, text, integer) from public, anon;
+grant execute on function public.log_export(uuid, text, integer) to authenticated;
 
 revoke execute on function public.start_import_run(uuid, text, jsonb, jsonb, uuid) from public, anon, authenticated;
 revoke execute on function public.claim_import_rows(uuid, integer) from public, anon, authenticated;

@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   "patients.view",
   "patients.edit",
   "patients.export",
+  "patients.import",
   "patients.delete",
   "appointments.view",
   "appointments.manage",
