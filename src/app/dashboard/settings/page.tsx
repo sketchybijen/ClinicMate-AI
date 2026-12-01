@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FlaskConical, ListChecks, Mail, PhoneCall } from "lucide-react";
+import { FlaskConical, ListChecks, Mail, PhoneCall, UserRound } from "lucide-react";
 import { requirePracticeContext } from "@/lib/api/auth";
 import { can } from "@/lib/auth/permissions";
 import { publicEnv } from "@/lib/env";
@@ -98,6 +98,15 @@ export default async function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4" /> Automations</CardTitle>
             <CardDescription>Create follow-up tasks automatically for unanswered messages and new enquiries.</CardDescription>
+          </CardHeader>
+        </Card>
+      </Link>
+
+      <Link href="/dashboard/settings/practitioners" className="block">
+        <Card className="transition-colors hover:bg-muted/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4" /> Practitioners</CardTitle>
+            <CardDescription>Choose whose diaries appear in the calendar and the colour of their appointments.</CardDescription>
           </CardHeader>
         </Card>
       </Link>

@@ -131,3 +131,16 @@ Errors specific to the CRM: **409 `possible_duplicate`** (create) with candidate
 | POST | `/api/automations/run` | `automations.manage` | "Check now" for the signed-in practice. Returns how many tasks each rule created |
 | GET | `/api/cron/automations` | `CRON_SECRET` | Runs every practice (daily) |
 | POST | `/api/conversations/[id]/reply` | `conversations.reply` | With a **marketing template**: 422 `marketing_blocked` (no recorded consent / no usable contact), 409 `opted_out` (withdrawn). Allowed sends get a "Reply STOP" line |
+
+## Appointments (Phase 6)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/api/appointments` | `appointments.view` | `from`, `to` (ISO, at most 62 days), optional `locationId`, `practitionerId`, `patientId`, `status` |
+| POST | `/api/appointments` | `appointments.manage` | `{patientId, locationId, practitionerId?, appointmentType, startsAt, endsAt, notes?, requestId?}`. 409 `double_booked`; 422 foreign patient/practitioner/request; 403 location not allowed. Unknown fields are refused |
+| GET, PATCH | `/api/appointments/[id]` | view / manage | PATCH any of location, practitioner, type, times, `status` (scheduled, confirmed, completed, cancelled, no_show), notes, cancelReason. Appointments are never deleted; the patient cannot be changed |
+| GET, POST | `/api/practitioners` | view / `practice.manage` | Diaries shown on the calendar |
+| PATCH | `/api/practitioners/[id]` | `practice.manage` | Rename, recolour, deactivate |
+| GET | `/api/appointment-requests` | `appointments.view` | Pending/contacted requests the assistant collected |
+| PATCH | `/api/appointment-requests/[id]` | `appointments.manage` | `{status: CONTACTED \| DECLINED \| CANCELLED}`. Confirming happens only by booking from the request |
+| GET | `/api/cron/reminders` | `CRON_SECRET` | Queues due reminders and runs the jobs (daily) |

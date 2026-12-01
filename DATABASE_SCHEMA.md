@@ -17,6 +17,7 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
 | **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
 | **`20261203000016_inbox`** | Conversation channel, subject, assignee, location; email message ids and statuses; `conversation_notes`, `message_templates`, `email_accounts`, `message_suggestions`; permission `templates.manage` |
+| **`20261205000019_appointments`** | `practitioners`, `appointments`, `appointment_reminders`; double-booking guard; reminder engine (`run_reminders`, `prepare_reminder`, `queue_reminder_message`) |
 | **`20261204000018_automations`** | `automation_rules`; `messages.purpose`; task kinds `new_lead`, `awaiting_patient`; `run_automations`, `can_contact`, `queue_marketing_message` |
 | **`20261203000017_inbox_functions`** | `ingest_inbound_email`, `record_email_status`, `assign_conversation`, `resolve_message_suggestion`; `ingest_inbound_message` (one conversation per patient per channel); `apply_ai_decision` v3 (`p_as_suggestion`) |
 | **`20261202000015_knowledge_v2_functions`** | `ai_knowledge_items`, `ai_services`, `search_knowledge`, `publish_knowledge`, `discard_knowledge_drafts`, `publish_shared_knowledge`, `discard_shared_knowledge_drafts`, `review_knowledge_item`, `restore_knowledge_version` |
@@ -162,3 +163,16 @@ Inbound email: `ingest_inbound_email` is duplicate-safe (event id and Message-ID
 | `messages.purpose` | `service` or `marketing` | records which kind of message each one was |
 
 Suppression is the consent ledger plus `patients.opted_out` plus `patient_contacts.invalid_at` (bounces); there is no separate list.
+
+## Appointments and reminders (Phase 6)
+
+| Table | Purpose | Notable rules |
+|---|---|---|
+| `practitioners` | A diary (dentist, hygienist, ...), optionally linked to a user | read: `appointments.view`; write: `practice.manage`; never deleted, only deactivated |
+| `appointments` | The practice's own appointment book | tenant-scoped composite FKs to patient, location, practitioner; read/write need `appointments.view` / `appointments.manage` **and** access to the location; **no delete** (cancel instead); end after start and at most 8 hours; the patient and practice can never change; notes are administrative only (500 chars, no clinical detail) |
+| double-booking | A practitioner cannot have two scheduled/confirmed appointments that overlap | trigger with a per-practitioner advisory lock (refused with SQLSTATE 23P01); cancelled/completed/no-show free the slot; an inactive practitioner cannot be booked |
+| `appointment_reminders` | One reminder per appointment start time | server-owned (read-only to members); due 06:00 UK time the day before; moving an appointment skips the old one and plans a new one; cancelling skips it; created too close to the start is skipped as `too_late` |
+| requests | Booking from an `appointment_requests` row marks it CONFIRMED | the request must belong to the same patient and practice |
+| tasks | Cancelling or marking no-show raises exactly one `cancellation_follow_up` task | dedupe key |
+
+Reminder engine (service role only): `run_reminders()` puts one job per due reminder on the queue; the job calls `prepare_reminder()` (chooses a channel through `can_contact(..., 'reminders')`: email with a verified practice address, else WhatsApp only inside the 24-hour window, else skips and raises a "phone the patient" task) and `queue_reminder_message()` (idempotent; the message is sent by the normal delivery job with sender type `system`).

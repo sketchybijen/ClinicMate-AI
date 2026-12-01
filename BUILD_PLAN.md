@@ -181,5 +181,17 @@ Known incomplete:
 - No quiet-hours rule. Task escalation (raising priority of overdue tasks) is not built.
 - Screens have never been run in a browser.
 
-### Next: Phase 6 — Appointments, calendar, reminders (old Phase 4 text below is kept for reference)
+### Phase 6 — Appointments, calendar, reminders: complete (2026-12-01), with the gaps below
+
+Migration 19; appointment book with double-booking protection, practitioners, booking requests, day-before reminders through the job queue, calendar screens.
+
+Known incomplete:
+- This is the practice's own diary; it does not sync with a practice-management system (Phase 7 adapters).
+- Reminders run once a day (06:00 UK time target, cron at 07:00 UTC) and only the day-before reminder exists; no confirmation reply ("reply Y"), no second reminder, no SMS.
+- WhatsApp reminders only inside the 24-hour window (approved templates not built); otherwise staff get a phone task.
+- No opening-hours or leave/blocked-time checks when booking; no recurring appointments; no waiting list; the assistant never books or quotes availability.
+- Recall (due-date) automation still needs a "last visit" signal and is not built.
+- Screens have never been run in a browser.
+
+### Next: Phase 7 — Documents hub, CSV import/export, integration adapters (old Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

@@ -41,6 +41,7 @@ ClinicMate is designed for UK healthcare-adjacent data from the first line of co
 | Message bodies and (future) documents rely on provider encryption at rest; no application-level encryption | Accepted for MVP, revisit for documents | Phase 7 private storage + signed URLs |
 | In-memory rate limiter | Low | Revisit at pilot scale |
 | Automations only create tasks; they cannot message a patient. `run_automations` and `queue_marketing_message` are service-role only; the practice for "check now" comes from the session | Info | Tested (`tests/db/automations.test.ts`, `tests/api/automations-routes.test.ts`) |
+| Appointments: tenant-scoped FKs, location-scoped RLS, no deletes, reminder tables and engine server-only; double-booking enforced in the database | Info | Tested (`tests/db/appointments.test.ts`, `tests/api/appointments-routes.test.ts`). The concurrency lock cannot be exercised by the single-connection test database | 
 | No MFA enforcement for staff accounts | Medium | Enable Supabase MFA and require for owners/managers before pilot |
 | Email: inbound webhook and provider unverified against the real service; HTML email is reduced to plain text and quoted history cut (attachments are ignored) | Medium | Verify on a development account; attachments arrive with the document hub (Phase 7) |
 | No invitation email flow (members must already have an account) | Low (functional) | Phase 4 with Resend |
