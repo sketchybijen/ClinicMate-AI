@@ -110,7 +110,9 @@ export async function verifyCredentials(phoneNumberId: string, accessToken: stri
 export const mockWhatsAppProvider: WhatsAppProvider = {
   mode: "mock",
   async sendText(input) {
-    console.info(`[whatsapp:mock] would send to ${input.to}: ${input.body.slice(0, 80)}`);
+    // Never log the number or the text, even in mock mode: a mock run against real contacts
+    // would otherwise put patient messages in the server log.
+    console.info(`[whatsapp:mock] would send a ${input.body.length}-character message to ...${input.to.slice(-4)}`);
     return { messageId: `${MOCK_ID_PREFIX}${randomUUID()}`, mode: "mock" };
   },
   async verifyCredentials() { return { displayPhoneNumber: null, verifiedName: null }; },

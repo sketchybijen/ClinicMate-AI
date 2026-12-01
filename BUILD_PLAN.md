@@ -93,7 +93,7 @@ Tables from the brief that are **deliberately not created yet**: each is introdu
 | 6 | Rate limiter is in-memory per instance | Low | Documented in SECURITY.md; revisit at pilot scale |
 | 7 | `whatsapp_accounts` / message bodies stored unencrypted at rest beyond Supabase's disk encryption | Accepted | Documented: relies on provider encryption; application-level encryption only for tokens |
 | 8 | No DPIA, supplier register or backup/restore procedure | Blocker for live patient data | Documented in DATA_PROTECTION.md / SECURITY.md; must be completed before pilot |
-| 9 | AI replies and logs could include patient text in application logs | Medium | Review in Phase 8; current code logs ids/status only |
+| 9 | AI replies and logs could include patient text in application logs | **Closed (Phase 8)** | Reviewed: the mock WhatsApp sender logged the number and message text, and two webhook handlers logged whole error objects. Both now log a length, a masked number and an error message only |
 
 No *critical* issue blocks Phase 1.
 
@@ -225,5 +225,21 @@ Known incomplete:
 - `last_sync_at` advances even when the external system returns nothing, so an adapter without a reliable "changed since" filter would re-send everything.
 - Screens have never been run in a browser.
 
-### Next: Phase 8 — End-to-end tests, security review, documentation, pilot checklist (old Phase 4 text below is kept for reference)
+### Phase 8 — End-to-end tests, security review, documentation, pilot checklist: complete (2026-12-01)
+
+- `tests/e2e/patient-journey.test.ts`: one patient across every module, from the first email to erasure.
+- `tests/db/security-invariants.test.ts`: whole-schema checks, so a table added later cannot miss row-level security, grants or `search_path`.
+- `tests/api/route-guards.test.ts`: every route on disk refuses an anonymous caller.
+- Security review written up in `SECURITY.md`, with one high-severity finding found and fixed (default privileges on new tables had left integration credentials readable).
+- `PILOT_CHECKLIST.md`: what must be true before a real practice uses this, including everything that has never been run against a real service.
+
+Known incomplete:
+- **No browser tests and no screen has ever been opened.** The end-to-end suite goes through the database and the real functions, not the user interface. This is the largest remaining gap.
+- Nothing has run against real Meta, OpenAI, Resend or Supabase Storage.
+- No load or concurrency testing beyond the job-claim tests; the double-booking advisory lock cannot be exercised by the test database.
+- No dependency vulnerability scanning in the build, and no reporting or analytics screens.
+
+### The build is feature-complete for a pilot, subject to `PILOT_CHECKLIST.md`.
+
+### Reference: the original phase 4 notes (old Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

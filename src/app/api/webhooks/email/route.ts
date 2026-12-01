@@ -56,7 +56,7 @@ export async function POST(req: Request) {
         if (rpcError.code === "22023") return NextResponse.json({ data: { received: true, rejected: true } });   // malformed: no point retrying
         throw rpcError;
       }
-      if (data?.job_id) after(async () => { try { await runPendingJobs({ limit: 10 }); } catch (e) { console.error("[email] background processing failed", e); } });
+      if (data?.job_id) after(async () => { try { await runPendingJobs({ limit: 10 }); } catch (e) { console.error("[email] background processing failed:", e instanceof Error ? e.message : "unknown error"); } });
       return NextResponse.json({ data: { received: true, duplicate: Boolean(data?.duplicate) } });
     }
 
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     if (statusError) throw statusError;
     return NextResponse.json({ data: { received: true, status: event.status } });
   } catch (err) {
-    console.error("[email] webhook failed", err);
+    console.error("[email] webhook failed:", err instanceof Error ? err.message : "unknown error");
     return fail(500, "internal_error", "Could not store event");       // the provider retries
   }
 }

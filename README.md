@@ -44,7 +44,7 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 | `npm run check:env` | Which environment variables are set (never values) |
 | `npx next build` | Production build |
 
-## Known incomplete (as of Phase 1)
+## Known incomplete (as of Phase 8)
 
 - No team-management screen or invitation email; no UI to add locations or practices (database, RPCs and permissions exist and are tested).
 - No inbox, patient CRM, consent ledger, audit log, email, automations, calendar, documents or PMS integrations yet (Phases 2–7).
@@ -56,11 +56,12 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 - Documents (Phase 7a): untested against a real storage bucket, no virus scanning, no in-browser preview, no bulk upload.
 - Imports (Phase 7b): patients only, 20,000 rows per file, no undo.
 - Integrations (Phase 7c): no real practice-management system is implemented, only a mock one; sync is read-only.
+- **No screen has ever been opened in a browser, and there are no browser tests.** See `PILOT_CHECKLIST.md` section 7.
 - Nothing verified against real Meta, OpenAI, Resend or Supabase Storage.
 
 ## Documentation
 
-[BUILD_PLAN](BUILD_PLAN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) · [SECURITY](SECURITY.md) · [DATA_PROTECTION](DATA_PROTECTION.md) · [INTEGRATIONS](INTEGRATIONS.md) · [API_DOCUMENTATION](API_DOCUMENTATION.md) · [TESTING](TESTING.md) · [ENVIRONMENT_VARIABLES](ENVIRONMENT_VARIABLES.md) · [AI_PROMPTS](AI_PROMPTS.md) · [WHATSAPP_SETUP](WHATSAPP_SETUP.md) · [DEPLOYMENT](DEPLOYMENT.md)
+[PILOT_CHECKLIST](PILOT_CHECKLIST.md) · [BUILD_PLAN](BUILD_PLAN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) · [SECURITY](SECURITY.md) · [DATA_PROTECTION](DATA_PROTECTION.md) · [INTEGRATIONS](INTEGRATIONS.md) · [API_DOCUMENTATION](API_DOCUMENTATION.md) · [TESTING](TESTING.md) · [ENVIRONMENT_VARIABLES](ENVIRONMENT_VARIABLES.md) · [AI_PROMPTS](AI_PROMPTS.md) · [WHATSAPP_SETUP](WHATSAPP_SETUP.md) · [DEPLOYMENT](DEPLOYMENT.md)
 
 ## A note on Next.js 16
 

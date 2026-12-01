@@ -86,3 +86,38 @@ Any suspected personal-data breach must be assessed within 72 hours for ICO noti
 - [ ] Penetration-style review of RLS and API (Phase 8), including a second reviewer
 - [ ] Log review: no message bodies or clinical text in logs
 - [ ] Incident response procedure written and rehearsed
+
+## Phase 8 security review (2026-12-01)
+
+A pass over the whole application rather than one feature. What was checked, and what came of it.
+
+| Checked | Result |
+|---|---|
+| Every API route called with no session, no signature and no secret | All 89 handlers refuse. `/api/health` is public by design and reports only coarse status. Now enforced by `tests/api/route-guards.test.ts`, which reads the routes off disk so a new one is covered automatically |
+| Row-level security on every table | Enabled everywhere; every table a signed-in user can read has at least one policy; no policy is defined for `PUBLIC` |
+| Privileges for `anon` | None, on any table |
+| Secrets readable by a signed-in user | None: `integrations.credentials_encrypted` and the WhatsApp token and PIN columns are granted to nobody. `email_accounts.inbound_token` is readable by members **on purpose** — it is the practice's own inbound address, shown so staff can forward mail to it, and it routes a message rather than granting access |
+| Append-only tables | No `DELETE` privilege for signed-in users on audit logs, consent records, messages, notes, lead activities, knowledge versions, documents, appointments, import runs, webhook events or jobs |
+| `security definer` functions | All pin `search_path`; the engines that bypass permissions (automations, reminders, marketing sends, imports, integration credentials, webhook ingestion, purge) cannot be executed by `anon` or `authenticated` |
+| Service-role usage in routes | Every use is after a permission check, and the practice always comes from the session. No route takes a practice id from the request body or query |
+| Error responses | Unexpected errors return `internal_error` with no detail; the detail is logged server-side |
+| Secrets in the browser bundle | Only `NEXT_PUBLIC_SUPABASE_URL`, the anon key and the app URL are public. `server-only` now guards every database module, the admin client, the job runner, the import runner and the integration sync, so a client import fails the build |
+
+**Fixed during the review**
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Supabase's default privileges grant new tables to `anon` and `authenticated`. Migrations 18-22 relied on column grants alone, which left `integrations.credentials_encrypted` readable by any signed-in member of the practice, and allowed writes to columns meant to be server-owned | **High** | Every table added in Phases 5-7 now revokes all privileges from `anon` and `authenticated` before granting back only the intended columns. A schema-wide test now fails if any future table misses this |
+| Four database modules could in principle be imported into client code | Low | `server-only` added to all of them |
+| The mock WhatsApp sender logged the recipient's number and the first 80 characters of each message; two webhook handlers logged whole error objects, which can carry row values | Low-Medium | The mock sender now logs a character count and the last four digits only; the handlers log an error message only. This closes the Phase 1 item "AI replies and logs could include patient text" |
+
+**Accepted, with reasons**
+
+- `/api/health` is unauthenticated: it returns a status word and nothing else, and is needed by uptime checks.
+- `email_accounts.inbound_token` is visible to practice members, as above.
+- Uploaded files are not scanned for malware. Only staff can upload, only a short list of types is accepted, files are stored privately and are never rendered inline. This must be revisited before patients or third parties can upload (`PILOT_CHECKLIST.md`).
+- The concurrency guard against double-booking uses an advisory lock, which the single-connection test database cannot exercise. It needs confirming on the real project.
+
+**Not covered by this review**
+
+Real Supabase Auth (JWT handling, MFA), real PostgREST behaviour including embedded-relationship ambiguity, real Meta, OpenAI, Resend and Supabase Storage, dependency vulnerabilities, and anything about the screens, which have never been run.

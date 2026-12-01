@@ -62,12 +62,12 @@ export async function POST(req: Request) {
     if (summary.jobIds.length > 0) {
       // Runs after the response is sent. If this process is cut short, the cron route picks the jobs up.
       after(async () => {
-        try { await runPendingJobs({ limit: 10 }); } catch (err) { console.error("[whatsapp] background processing failed", err); }
+        try { await runPendingJobs({ limit: 10 }); } catch (err) { console.error("[whatsapp] background processing failed:", err instanceof Error ? err.message : "unknown error"); }
       });
     }
     return NextResponse.json({ data: { received: true, messages: summary.messages, statuses: summary.statuses, duplicates: summary.duplicates } });
   } catch (err) {
-    console.error("[whatsapp] ingest failed", err);
+    console.error("[whatsapp] ingest failed:", err instanceof Error ? err.message : "unknown error");
     return NextResponse.json({ error: { code: "internal_error", message: "Could not store event" } }, { status: 500 });
   }
 }
