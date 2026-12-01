@@ -8,6 +8,7 @@ import { uuidSchema } from "@/lib/validation/whatsapp";
 import { OptedOutBadge, SOURCE_LABELS, StatusBadge } from "@/components/patients/shared";
 import { ConsentCard, ContactsCard, DetailsCard, ExternalIdsCard, PreferencesCard } from "@/components/patients/profile-cards";
 import { PatientAppointmentsCard } from "@/components/calendar/patient-appointments-card";
+import { PatientDocumentsCard } from "@/components/documents/patient-documents-card";
 import { DataRightsCard, EnquiriesCard, PatientTasksCard, Timeline } from "@/components/patients/profile-work";
 
 export const metadata = { title: "Patient" };
@@ -53,6 +54,7 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="space-y-5">
           {can(ctx, "appointments.view") && <PatientAppointmentsCard patientId={patient.id} />}
+          {can(ctx, "documents.view") && <PatientDocumentsCard patientId={patient.id} canUpload={can(ctx, "documents.upload")} canClinical={can(ctx, "documents.clinical")} />}
           <EnquiriesCard patient={patient} team={team} canEdit={canEdit} />
           <PatientTasksCard patient={patient} team={team} canEdit={canEdit} />
           <Timeline patientId={patient.id} initial={timeline} team={team} />

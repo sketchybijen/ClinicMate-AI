@@ -22,6 +22,7 @@ Copy `.env.example` to `.env.local` for development. Never commit real values. O
 | `EMAIL_WEBHOOK_SECRET` | Live email | Server | Svix signing secret (`whsec_...`) for `POST /api/webhooks/email`. Without it the webhook refuses everything |
 | `EMAIL_INBOUND_DOMAIN` | Live email | Server | Domain that receives patient mail; each practice's address is `<inbound token>@<domain>` |
 | `EMAIL_FROM` | No | Server | Default sender for system notifications (patient replies use the practice's own address) |
+| `STORAGE_MODE` | No | Server | `mock` (default; no files stored) or `live`. Live needs a **private** Supabase Storage bucket named `patient-documents` |
 | `CRON_SECRET` | Production | Server | Bearer token for `/api/cron/*` |
 | `SENTRY_DSN` | Optional | Server | Error reporting. If enabled, scrub PII |
 

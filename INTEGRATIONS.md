@@ -61,3 +61,11 @@ See WHATSAPP_SETUP.md. Implemented: webhook verification and signature check, at
 - Delivery events (delivered, bounced, complained) update the message; a bounce marks the address invalid; a spam complaint withdraws email consent.
 - **The assistant never sends email.** It drafts a suggestion (`message_suggestions`) that a person edits and sends; handovers and appointment-request tasks still happen.
 - Before pilot, on a development Resend account: confirm the real inbound payload shape (this code follows the documented event names), the signature scheme, and domain verification responses.
+
+## Supabase Storage (patient documents)
+
+**Built, tested against fakes, NOT verified against a real bucket.**
+
+- `STORAGE_MODE=live` stores files in a bucket named `patient-documents`, which you must create in the Supabase dashboard and keep **private** (no public access). `mock` (the default) stores nothing and returns obviously fake `https://mock.storage.invalid/...` links.
+- The server never proxies file content: it creates a signed upload URL (two minutes, one path) or a signed download URL (one minute), using the service-role key. No storage credentials ever reach the browser.
+- Before pilot: create the bucket, set its own storage policies to deny everything for `anon` and `authenticated` (all access goes through the service role), confirm the upload PUT and the `list` metadata shapes, and check the region matches your data-protection documentation.

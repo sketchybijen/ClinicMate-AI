@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarDays, FlaskConical, Inbox, LayoutDashboard, ListChecks, LogOut, ScrollText, Settings, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, LogOut, ScrollText, Settings, Stethoscope, Users, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; permission?: Permiss
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/inbox", label: "Inbox", icon: Inbox, permission: "conversations.view" },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarDays, permission: "appointments.view" },
+  { href: "/dashboard/documents", label: "Documents", icon: FileText, permission: "documents.view" },
   { href: "/dashboard/patients", label: "Patients", icon: Users, permission: "patients.view" },
   { href: "/dashboard/tasks", label: "Tasks", icon: ListChecks, permission: "patients.view" },
   { href: "/dashboard/knowledge", label: "Knowledge Centre", icon: BookOpen, permission: "knowledge.view" },

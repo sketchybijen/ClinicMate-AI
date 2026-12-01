@@ -21,13 +21,17 @@ vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: () => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {};
-      q.select = () => q; q.eq = () => q;
+      q.select = () => q; q.eq = () => q; q.lt = () => q; q.in = () => q; q.order = () => q; q.limit = () => q;
+      q.update = () => q; q.delete = () => q;
+      q.overrideTypes = () => q;
       q.maybeSingle = async () => ({ data: table === "whatsapp_accounts" ? accountRow : null, error: null });
       q.single = async () => ({ data: messageRow, error: null });
       q.upsert = upsert;
+      // The purge sweep also reads the storage-deletion queue (empty here).
+      q.then = (res: (v: unknown) => unknown) => res({ data: [], error: null });
       return q;
     },
-    rpc: async () => ({ data: { conversations: 0 }, error: null }),
+    rpc: async (name: string) => ({ data: name === "abandon_stale_uploads" ? 0 : { conversations: 0 }, error: null }),
   }),
 }));
 vi.mock("@/lib/database/messaging", () => ({ createIngestStore: () => ingestStore, queueStaffMessage: (...a: unknown[]) => queueStaffMessage(...a) }));
@@ -180,7 +184,10 @@ describe("cron routes", () => {
   it("run the job sweep and purge with the right secret", async () => {
     expect((await call(cronJobs, "Bearer cron-secret")).status).toBe(200);
     expect(runPendingJobs).toHaveBeenCalledOnce();
-    expect((await call(cronPurge, "Bearer cron-secret")).status).toBe(200);
+    const purge = await call(cronPurge, "Bearer cron-secret");
+    expect(purge.status).toBe(200);
+    // The sweep now also clears abandoned uploads and queued files.
+    expect((await purge.json()).data.storage).toEqual({ abandonedUploads: 0, filesRemoved: 0, filesFailed: 0 });
   });
 });
 

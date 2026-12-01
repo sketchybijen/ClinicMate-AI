@@ -193,5 +193,16 @@ Known incomplete:
 - Recall (due-date) automation still needs a "last visit" signal and is not built.
 - Screens have never been run in a browser.
 
-### Next: Phase 7 — Documents hub, CSV import/export, integration adapters (old Phase 4 text below is kept for reference)
+### Phase 7a — Documents hub: complete (2026-12-01), with the gaps below
+
+Migration 20; private-bucket storage with signed URLs, clinical gating, audited downloads, deletion that removes the file, documents screens and a card on the patient profile.
+
+Known incomplete:
+- Never exercised against a real Supabase Storage bucket: `STORAGE_MODE=mock` by default, and the bucket must be created (and kept private) by hand.
+- No virus scanning and no parsing of file contents; only PDF, JPEG, PNG, WebP, TIFF, HEIC and plain text up to 25 MB are accepted (no DICOM, no Office formats).
+- No preview in the browser (files open through a one-minute signed link), no version history, no bulk upload, no attachments from email (Phase 4 ignores them).
+- Uploading from the documents page files a practice document; patient documents are uploaded from the patient's profile. The patient card has no rename.
+- Screens have never been run in a browser.
+
+### Next: Phase 7b — CSV import/export screens, then 7c integration adapters (old Phase 4 text below is kept for reference)
 Conversations list and thread screens, staff replies and notes, assignment, message templates, email provider (Resend), delivery status, escalation.

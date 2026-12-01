@@ -144,3 +144,16 @@ Errors specific to the CRM: **409 `possible_duplicate`** (create) with candidate
 | GET | `/api/appointment-requests` | `appointments.view` | Pending/contacted requests the assistant collected |
 | PATCH | `/api/appointment-requests/[id]` | `appointments.manage` | `{status: CONTACTED \| DECLINED \| CANCELLED}`. Confirming happens only by booking from the request |
 | GET | `/api/cron/reminders` | `CRON_SECRET` | Queues due reminders and runs the jobs (daily) |
+
+## Documents (Phase 7a)
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/api/documents` | `documents.view` | `patientId`, `category`, `scope` (patient, practice, all), `limit`, `offset`. Clinical documents are hidden by the database from anyone without `documents.clinical` |
+| POST | `/api/documents/upload-url` | `documents.upload` (+ `documents.clinical` for clinical categories) | `{patientId\|null, category, title, fileName, mimeType, sizeBytes}` -> `{documentId, uploadUrl, token, expiresInSeconds}`. The browser PUTs the file to `uploadUrl`; it never passes through this server. Only PDF, JPEG, PNG, WebP, TIFF, HEIC and plain text, up to 25 MB |
+| POST | `/api/documents/[id]/confirm` | `documents.upload` | Checks what really arrived in storage and publishes the document. 422 `upload_incomplete` if the file is not there. Safe to call twice |
+| GET | `/api/documents/[id]` | `documents.view` | One document's details |
+| GET | `/api/documents/[id]/download` | `documents.view` (+ clinical) | `{url, fileName, expiresInSeconds}` — a link good for one minute. **Recorded in the audit log before the link is made** |
+| PATCH | `/api/documents/[id]` | `documents.upload` | `{title?, category?}`. 403 when making something clinical without the permission |
+| DELETE | `/api/documents/[id]` | `documents.upload` | `{reason?}`. Soft delete; the file is queued for removal. 403 for someone else's upload unless you are a manager |
+| GET | `/api/cron/purge` | `CRON_SECRET` | Now also clears abandoned uploads and removes queued files from the bucket |

@@ -25,6 +25,7 @@ const serverSchema = z.object({
   AI_MODE: z.enum(["live", "mock"]).default("mock"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("ClinicMate <notifications@example.com>"),
+  STORAGE_MODE: z.enum(["live", "mock"]).default("mock"),
   CRON_SECRET: z.string().optional(),
 });
 

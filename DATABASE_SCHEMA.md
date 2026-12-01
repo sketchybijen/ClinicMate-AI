@@ -17,6 +17,7 @@ Source of truth: `supabase/migrations/`. Apply with `npx supabase db push` (link
 | **`20261201000012_patients_crm`** | `customers → patients`; patient contacts, preferences, external ids; consent ledger; leads and activities; follow-up tasks; audit log; match reviews; permission `patients.delete`; drops the single-column FKs that duplicated the composite ones (PostgREST ambiguity) |
 | **`20261202000014_knowledge_v2`** | `knowledge_categories`, `knowledge_items` (scoped, versioned), `knowledge_versions`, `knowledge_publications`; FAQs, custom entries and policy columns migrated into items and dropped; `services` and `locations` gain drafts, scope, dates, AI visibility, history; permission `knowledge.clinical_review` |
 | **`20261203000016_inbox`** | Conversation channel, subject, assignee, location; email message ids and statuses; `conversation_notes`, `message_templates`, `email_accounts`, `message_suggestions`; permission `templates.manage` |
+| **`20261206000020_documents`** | `documents`, `storage_deletions`; clinical gating; `delete_document`, `log_document_access`, `abandon_stale_uploads` |
 | **`20261205000019_appointments`** | `practitioners`, `appointments`, `appointment_reminders`; double-booking guard; reminder engine (`run_reminders`, `prepare_reminder`, `queue_reminder_message`) |
 | **`20261204000018_automations`** | `automation_rules`; `messages.purpose`; task kinds `new_lead`, `awaiting_patient`; `run_automations`, `can_contact`, `queue_marketing_message` |
 | **`20261203000017_inbox_functions`** | `ingest_inbound_email`, `record_email_status`, `assign_conversation`, `resolve_message_suggestion`; `ingest_inbound_message` (one conversation per patient per channel); `apply_ai_decision` v3 (`p_as_suggestion`) |
@@ -176,3 +177,18 @@ Suppression is the consent ledger plus `patients.opted_out` plus `patient_contac
 | tasks | Cancelling or marking no-show raises exactly one `cancellation_follow_up` task | dedupe key |
 
 Reminder engine (service role only): `run_reminders()` puts one job per due reminder on the queue; the job calls `prepare_reminder()` (chooses a channel through `can_contact(..., 'reminders')`: email with a verified practice address, else WhatsApp only inside the 24-hour window, else skips and raises a "phone the patient" task) and `queue_reminder_message()` (idempotent; the message is sent by the normal delivery job with sender type `system`).
+
+## Documents (Phase 7a)
+
+Files live in a **private** Supabase Storage bucket (`patient-documents`). The database holds only metadata, so row-level security has one thing to protect; the browser never holds a storage key.
+
+| Table / object | Purpose | Notable rules |
+|---|---|---|
+| `documents` | One row per file: category, title, file name, type, size, storage path, uploader | `is_clinical` is derived from the category by a trigger and can never be set by a user; the practice, patient, storage path and source can never change; a row with no patient must be a `practice_document`; a `ready` row must have a size; 25 MB limit; storage paths are unique |
+| clinical gating | Radiographs, clinical photographs, treatment plans, medical histories, referrals and other clinical documents | visible and uploadable only with `documents.clinical` (dentists, managers, owners); everyone with `documents.view` sees administrative documents; recategorising something as clinical also needs the permission |
+| `delete_document()` | Soft delete | keeps a tombstone (who, when, why) for the audit trail, hides the row, and queues the file for removal; you may delete your own uploads, `practice.manage` may delete anyone's; clinical documents need `documents.clinical` |
+| `storage_deletions` | Files waiting to leave the bucket | service role only (no policy, no grants); filled by the delete function and by an AFTER DELETE trigger, so erasing a patient or a practice also removes their files; emptied by the daily purge, five attempts then left alone |
+| `log_document_access()` | Records every file opened: who, which document, when | refuses (and so blocks the link) unless the person may see that document; the file and its name are never copied into the log |
+| `abandon_stale_uploads()` | Upload links nobody used | pending rows older than a day are deleted, which queues their files |
+
+Uploads are two steps and the file never passes through the application server: `POST /api/documents/upload-url` writes the row through the user's own session (so RLS decides) and returns one signed URL valid for two minutes; the browser PUTs the file; `POST /api/documents/[id]/confirm` asks storage what actually arrived and records the **stored** size before the document becomes visible.

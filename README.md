@@ -53,7 +53,8 @@ Roles: organisation owner, practice manager, dentist, receptionist, administrati
 - Inbox (Phase 4): email untested against real Resend, attachments ignored, no WhatsApp templates, no email unsubscribe link (only a "Reply STOP" line).
 - Automations (Phase 5): run daily, create tasks only; recall automation waits for appointments (Phase 6).
 - Appointments (Phase 6): own diary only (no PMS sync), daily day-before reminders, no confirmation replies, no opening-hours or leave checks.
-- Nothing verified against real Meta, OpenAI or Resend.
+- Documents (Phase 7a): untested against a real storage bucket, no virus scanning, no in-browser preview, no bulk upload.
+- Nothing verified against real Meta, OpenAI, Resend or Supabase Storage.
 
 ## Documentation
 
