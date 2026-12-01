@@ -10,9 +10,10 @@ Copy `.env.example` to `.env.local` for development. Never commit real values. O
 | `NEXT_PUBLIC_APP_URL` | Yes | Both | Public URL (auth redirects, webhook URL shown in settings). No trailing slash |
 | `WHATSAPP_APP_SECRET` | Live WhatsApp | Server | Verifies `X-Hub-Signature-256` |
 | `WHATSAPP_VERIFY_TOKEN` | Live WhatsApp | Server | Webhook handshake token |
-| `WHATSAPP_GRAPH_VERSION` | No | Server | Graph API version (default v21.0) |
+| `WHATSAPP_GRAPH_VERSION` | No | Server | Graph API version (default v25.0). Meta removes v21.0 in January 2027 |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Yes if connecting WhatsApp | Server | 32 random bytes, base64. Encrypts stored tokens. **Back it up** |
 | `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID` | Optional | Browser | One-click Embedded Signup; needs Meta Tech Provider approval and `WHATSAPP_MODE=live` |
+| `NEXT_PUBLIC_META_SOLUTION_ID` | Optional | Browser | Tech Provider solution id, sent in Meta's pop-up. Needed if your configuration is a Tech Provider one |
 | `WHATSAPP_MODE` | No | Server | `mock` (default; nothing sent) or `live` |
 | `OPENAI_API_KEY` | Live AI | Server | OpenAI key. Use an account/project with no-training, zero-retention terms (DATA_PROTECTION.md) |
 | `OPENAI_MODEL` | No | Server | Model id (check the current default in `.env.example`) |

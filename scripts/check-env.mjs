@@ -18,7 +18,7 @@ const groups = [
   { title: "WhatsApp: needed for local testing with the simulator (mock mode)", vars: ["WHATSAPP_APP_SECRET", "WHATSAPP_TOKEN_ENCRYPTION_KEY", "CRON_SECRET"], required: true },
   { title: "WhatsApp: additionally needed to receive real messages from Meta", vars: ["WHATSAPP_VERIFY_TOKEN"], required: false, liveOnly: "whatsapp" },
   { title: "AI: needed for live AI answers (OpenAI)", vars: ["OPENAI_API_KEY"], required: false, liveOnly: "ai" },
-  { title: "One-click WhatsApp connect (Meta Embedded Signup), optional", vars: ["NEXT_PUBLIC_META_APP_ID", "NEXT_PUBLIC_META_CONFIG_ID"], required: false },
+  { title: "One-click WhatsApp connect (Meta Embedded Signup), optional", vars: ["NEXT_PUBLIC_META_APP_ID", "NEXT_PUBLIC_META_CONFIG_ID", "NEXT_PUBLIC_META_SOLUTION_ID"], required: false },
   { title: "Email notifications (Resend), not used yet", vars: ["RESEND_API_KEY", "EMAIL_FROM"], required: false },
 ];
 

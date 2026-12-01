@@ -28,7 +28,7 @@ const isMetaOrigin = (origin: string) => {
   try { const h = new URL(origin).hostname; return h === "facebook.com" || h.endsWith(".facebook.com"); } catch { return false; }
 };
 
-export function WhatsAppEmbeddedSignup({ appId, configId, graphVersion }: { appId: string; configId: string; graphVersion: string }) {
+export function WhatsAppEmbeddedSignup({ appId, configId, graphVersion, solutionId }: { appId: string; configId: string; graphVersion: string; solutionId?: string | null }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,7 +109,14 @@ export function WhatsAppEmbeddedSignup({ appId, configId, graphVersion }: { appI
         waitTimer.current = setTimeout(() => { reset(); toast.error("WhatsApp did not finish the connection. Please try again."); }, 15_000);
         void submitIfComplete();
       },
-      { config_id: configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: "", sessionInfoVersion: "3" } },
+      {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+        // A Tech Provider configuration expects its solution id here; without it Meta's pop-up
+        // opens as a plain WhatsApp signup and never returns the ids we need.
+        extras: { setup: solutionId ? { solutionID: solutionId } : {}, featureType: "", sessionInfoVersion: "3" },
+      },
     );
   }
 

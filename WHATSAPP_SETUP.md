@@ -32,6 +32,96 @@ Requires migrations 1-8 applied in Supabase (see BUILD_PLAN.md), `WHATSAPP_MODE=
 
 The simulator can only use the reserved test numbers 447700900000 to 447700900999 and answers 404 in live mode. `scripts/simulate-whatsapp.mjs` is the command-line equivalent for the receive step alone.
 
+## Two separate setups
+
+WhatsApp needs two different pieces of work, and they are easy to confuse.
+
+| | Who does it | How often | What it produces |
+|---|---|---|---|
+| **A. The platform setup** | You, the developer | **Once, ever** | One Meta app, one webhook, one set of server environment variables. Every clinic rides on it |
+| **B. The clinic setup** | Each practice owner, with you | Once per clinic | That clinic's WhatsApp Business Account and phone number, connected to your app and saved encrypted against their practice row |
+
+Part A is below. Part B is "Going live with a real practice number" further down, and from the practice's
+side it is the one-click Embedded Signup button (or the manual form) in ClinicMate Settings.
+
+Nothing in part A involves a patient or a clinic's data, so you can do all of it now.
+
+---
+
+## Part A: the one-time platform setup
+
+Work through this in order. Steps 1-5 are yours to do in Meta's console; step 6 is this repository;
+steps 7-8 are Meta's review queue and can take days to weeks, so start them early.
+
+**1. Meta developer account and Business Portfolio**
+- Create a developer account at developers.facebook.com.
+- Create (or reuse) a **Meta Business Portfolio** for your own company — yours, not a clinic's.
+- Start **business verification** on that portfolio now. It needs company documents and is the
+  slowest part of the whole process. Nothing below ships to a real clinic without it.
+
+**2. Create the app**
+- App type **Business**, owned by your portfolio.
+- Add the **WhatsApp** product. Meta gives you a free test number and a temporary token: that is
+  what you will develop against.
+- Add **Facebook Login for Business** as a product too — Embedded Signup is built on it.
+
+**3. Note the app-level credentials**
+- App ID (public, goes in the browser) and **App Secret** (App → Settings → Basic).
+- The App Secret is what verifies every webhook signature. It is the single most important secret
+  here: anyone holding it can forge inbound patient messages into your system.
+
+**4. Configure the one app-level webhook**
+- Callback URL `https://<your-domain>/api/webhooks/whatsapp`, verify token = your
+  `WHATSAPP_VERIFY_TOKEN`. Meta calls `GET` on it immediately and the app must already be running.
+- Subscribe to the **messages** field (this covers inbound messages and delivery statuses).
+- This webhook is configured **once**. Every clinic's messages arrive here and are routed to the
+  right practice by phone number id, so there is nothing per-clinic to configure later.
+- For local work, expose the dev server over HTTPS with a tunnel (`cloudflared tunnel --url
+  http://localhost:3000` or `ngrok http 3000`) and use that host. For production use the Vercel URL.
+
+**5. Tech Provider, for one-click clinic onboarding**
+- Register as a **Tech Provider** and create a **solution**; note its **Solution ID**.
+- In Facebook Login for Business create an **Embedded Signup configuration** and note its
+  **Configuration ID**. A configuration made for an older Embedded Signup version may have to be
+  recreated — check which version Meta's current docs describe.
+- Add your domain (and your tunnel host while developing) to the app's **Allowed Domains** and
+  **Valid OAuth Redirect URIs**, and enable JavaScript SDK login for it. The pop-up silently
+  returns nothing if the page's domain is not listed.
+- Without this step the clinic setup still works, through the manual form: the owner pastes a
+  phone number id, WABA id and token. One-click is a nicety, not a dependency.
+
+**6. Server environment variables** (`.env.local` locally, Vercel for production)
+
+| Variable | Where it comes from |
+|---|---|
+| `WHATSAPP_APP_SECRET` | App → Settings → Basic |
+| `WHATSAPP_VERIFY_TOKEN` | Any random string you choose; paste the same one into Meta |
+| `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Generated locally. **Back it up** — losing it means every clinic reconnects |
+| `WHATSAPP_GRAPH_VERSION` | Optional; defaults to `v25.0`. Meta removes v21.0 in January 2027 |
+| `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `NEXT_PUBLIC_META_SOLUTION_ID` | Steps 3 and 5. All three needed for the one-click button to appear |
+| `WHATSAPP_MODE` | `mock` until the above is real, then `live` |
+
+Run `npm run check:env` to see what is still missing. It prints names only, never values.
+
+**7. App Review: advanced access**
+- Request advanced access for `whatsapp_business_management` and `whatsapp_business_messaging`,
+  and accept the Tech Provider terms. Until this is granted, only people with a role on your app
+  can complete Embedded Signup, which is fine for your own testing.
+
+**8. Before the first paying clinic**
+- Add a payment method to the WhatsApp Business Account (Meta bills per conversation category).
+- Decide whether you need approved message **templates**. ClinicMate sends none today, so no
+  clinic can open a conversation outside the 24-hour window.
+
+### What you can verify today, without waiting for Meta
+
+- Everything in mock mode, through the Simulator (next section).
+- With just steps 1-4 and the test number, the whole real round trip: inbound message from your own
+  phone, AI reply, delivery receipts. That exercises the webhook, signature check, routing, the job
+  queue and sending against real Meta. It does not exercise Embedded Signup.
+
+---
+
 ## Development with Meta's test number (verifies the real integration)
 
 1. Create a Meta developer account (developers.facebook.com) and a **Business** type app. Add the **WhatsApp** product. Meta provisions a test number.
@@ -71,10 +161,10 @@ Instead of copying IDs and tokens, an owner clicks **Connect WhatsApp with Faceb
 What you must set up on Meta's side (this is the long part, usually days to weeks):
 1. A Meta app of type Business with the **WhatsApp** product and **Facebook Login for Business** added.
 2. Become a **Tech Provider**: complete business verification, request advanced access for `whatsapp_business_management` and `whatsapp_business_messaging` through app review, and accept the Tech Provider terms.
-3. Create an **Embedded Signup configuration** (in Facebook Login for Business) and note its **Configuration ID**.
+3. Create an **Embedded Signup configuration** (in Facebook Login for Business) and note its **Configuration ID**, and a Tech Provider **solution** and note its **Solution ID**. ClinicMate sends the solution id to Meta's pop-up as `setup.solutionID` when `NEXT_PUBLIC_META_SOLUTION_ID` is set; a Tech Provider configuration expects it.
 4. Add your site's domain to the app's allowed domains and enable JavaScript SDK login for it.
 5. Configure the app-level webhook once: callback `https://<your-domain>/api/webhooks/whatsapp`, your verify token, field `messages`. Every connected practice's messages arrive on this one webhook and are routed by phone number id.
-6. In your server settings set `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `WHATSAPP_APP_SECRET` (same app's secret) and `WHATSAPP_MODE=live`. The button only appears when all of these are present.
+6. In your server settings set `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `NEXT_PUBLIC_META_SOLUTION_ID`, `WHATSAPP_APP_SECRET` (same app's secret) and `WHATSAPP_MODE=live`. The button appears when the app id, configuration id and app secret are present and the mode is live.
 
 Database: run migration 6 (`20261127000006_embedded_signup.sql`) before using it. It adds an encrypted storage column for the registration PIN ClinicMate sets when registering a number (Meta needs it again if the number is ever re-registered) and a column recording how each number was connected.
 
@@ -112,4 +202,4 @@ Cron schedules in `vercel.json` are daily (Vercel's free Hobby plan only allows 
 
 ## Environment variables
 
-`WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_TOKEN_ENCRYPTION_KEY`, `WHATSAPP_MODE`, `CRON_SECRET`. See `.env.example`.
+`WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_TOKEN_ENCRYPTION_KEY`, `WHATSAPP_MODE`, `CRON_SECRET`, and for one-click connect `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `NEXT_PUBLIC_META_SOLUTION_ID`. See `.env.example`.

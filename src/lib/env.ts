@@ -17,7 +17,7 @@ const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   WHATSAPP_APP_SECRET: z.string().optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().optional(),
-  WHATSAPP_GRAPH_VERSION: z.string().default("v21.0"),
+  WHATSAPP_GRAPH_VERSION: z.string().default("v25.0"),
   WHATSAPP_TOKEN_ENCRYPTION_KEY: z.string().optional(),
   WHATSAPP_MODE: z.enum(["live", "mock"]).default("mock"),
   OPENAI_API_KEY: z.string().optional(),

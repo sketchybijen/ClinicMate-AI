@@ -12,7 +12,7 @@ import { WhatsAppSendError, classifyGraphError, graphBase, graphFetch, verifyCre
  * The access token we obtain from the code is what proves access: we immediately read the
  * number's profile with that token, so a user cannot claim a number their login cannot reach.
  */
-export interface EmbeddedSignupConfig { appId: string; configId: string; appSecret: string }
+export interface EmbeddedSignupConfig { appId: string; configId: string; appSecret: string; solutionId: string | null }
 
 /** Returns the config only when one-click connect is fully set up AND we are in live mode. */
 export function embeddedSignupConfig(): EmbeddedSignupConfig | null {
@@ -20,7 +20,7 @@ export function embeddedSignupConfig(): EmbeddedSignupConfig | null {
   const configId = process.env.NEXT_PUBLIC_META_CONFIG_ID;
   const appSecret = process.env.WHATSAPP_APP_SECRET;
   if (!appId || !configId || !appSecret || whatsappMode() !== "live") return null;
-  return { appId, configId, appSecret };
+  return { appId, configId, appSecret, solutionId: process.env.NEXT_PUBLIC_META_SOLUTION_ID || null };
 }
 
 export class EmbeddedSignupError extends Error {

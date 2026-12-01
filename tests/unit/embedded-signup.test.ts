@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EmbeddedSignupError, completeEmbeddedSignup, embeddedSignupConfig } from "@/lib/whatsapp/embedded-signup";
 
-const config = { appId: "1234567890", configId: "999", appSecret: "app-secret-xyz" };
+const config = { appId: "1234567890", configId: "999", appSecret: "app-secret-xyz", solutionId: null };
 const input = { code: "AQD-one-time-code-123", phoneNumberId: "109876543210987", wabaId: "555000111222" };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
@@ -32,7 +32,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("embeddedSignupConfig", () => {
   it("is only available when fully configured and in live mode", () => {
     vi.stubEnv("NEXT_PUBLIC_META_APP_ID", "1"); vi.stubEnv("NEXT_PUBLIC_META_CONFIG_ID", "2"); vi.stubEnv("WHATSAPP_APP_SECRET", "s");
-    expect(embeddedSignupConfig()).toEqual({ appId: "1", configId: "2", appSecret: "s" });
+    expect(embeddedSignupConfig()).toEqual({ appId: "1", configId: "2", appSecret: "s", solutionId: null });
+    vi.stubEnv("NEXT_PUBLIC_META_SOLUTION_ID", "sol-7");
+    expect(embeddedSignupConfig()).toEqual({ appId: "1", configId: "2", appSecret: "s", solutionId: "sol-7" });
     vi.stubEnv("WHATSAPP_MODE", "mock");
     expect(embeddedSignupConfig()).toBeNull();
     vi.stubEnv("WHATSAPP_MODE", "live"); vi.stubEnv("NEXT_PUBLIC_META_CONFIG_ID", "");
