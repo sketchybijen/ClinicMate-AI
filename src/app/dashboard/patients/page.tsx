@@ -55,9 +55,9 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
           <p className="text-sm text-muted-foreground">Everyone who has contacted the practice or been added by staff.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {can(ctx, "patients.import") && <Button variant="outline" render={<Link href="/dashboard/patients/import" />}>Import patients</Button>}
+          {can(ctx, "patients.import") && <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/patients/import" />}>Import patients</Button>}
           {canEdit && (
-            <Button render={<Link href="/dashboard/patients/new" />}><Plus className="size-4" /> Add patient</Button>
+            <Button nativeButton={false} render={<Link href="/dashboard/patients/new" />}><Plus className="size-4" /> Add patient</Button>
           )}
         </div>
       </div>

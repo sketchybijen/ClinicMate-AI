@@ -261,7 +261,7 @@ export function DataRightsCard({ patient, canExport, canErase }: { patient: Pati
       <CardContent className="space-y-3">
         {canExport && (
           <div className="space-y-1">
-            <Button size="sm" variant="outline" render={<a href={`/api/patients/${patient.id}/export`} download />}>Export this patient&apos;s data</Button>
+            <Button size="sm" variant="outline" nativeButton={false} render={<a href={`/api/patients/${patient.id}/export`} download />}>Export this patient&apos;s data</Button>
             <p className="text-xs text-muted-foreground">Downloads everything held about this patient (for a subject access request). The export is recorded in the audit log.</p>
           </div>
         )}

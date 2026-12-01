@@ -217,8 +217,8 @@ export function ImportWizard({ onFinished }: { onFinished?: () => void }) {
                   <ul className="list-disc space-y-0.5 pl-5 text-sm">{run.errors.slice(0, 20).map((e) => <li key={e.row}>Row {e.row}: {e.error}</li>)}</ul>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  {run.review > 0 && <Button render={<Link href="/dashboard/patients/reviews" />}>Review {run.review} possible {run.review === 1 ? "match" : "matches"}</Button>}
-                  <Button variant="outline" render={<Link href="/dashboard/patients" />}>Go to patients</Button>
+                  {run.review > 0 && <Button nativeButton={false} render={<Link href="/dashboard/patients/reviews" />}>Review {run.review} possible {run.review === 1 ? "match" : "matches"}</Button>}
+                  <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/patients" />}>Go to patients</Button>
                   <Button variant="outline" onClick={again}>Import another file</Button>
                 </div>
               </>

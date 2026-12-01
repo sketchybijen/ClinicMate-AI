@@ -16,7 +16,7 @@ export function ExportPatients() {
           {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </div>
-      <Button variant="outline" render={<a href={`/api/patients/export?status=${status}`} download />}>Export patients (CSV)</Button>
+      <Button variant="outline" nativeButton={false} render={<a href={`/api/patients/export?status=${status}`} download />}>Export patients (CSV)</Button>
       <p className="basis-full text-xs text-muted-foreground">Exports are recorded in the audit log.</p>
     </div>
   );
