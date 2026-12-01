@@ -64,7 +64,7 @@ export default async function SettingsPage() {
           )}
 
           {canEdit && embedded && (
-            <WhatsAppEmbeddedSignup appId={embedded.appId} configId={embedded.configId} solutionId={embedded.solutionId} graphVersion={process.env.WHATSAPP_GRAPH_VERSION || "v25.0"} />
+            <WhatsAppEmbeddedSignup appId={embedded.appId} configId={embedded.configId} solutionId={embedded.solutionId} graphVersion={process.env.WHATSAPP_GRAPH_VERSION || "v27.0"} />
           )}
 
           {canEdit ? (

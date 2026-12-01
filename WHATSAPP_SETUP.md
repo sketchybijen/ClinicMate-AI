@@ -79,16 +79,30 @@ steps 7-8 are Meta's review queue and can take days to weeks, so start them earl
 - For local work, expose the dev server over HTTPS with a tunnel (`cloudflared tunnel --url
   http://localhost:3000` or `ngrok http 3000`) and use that host. For production use the Vercel URL.
 
-**5. Tech Provider, for one-click clinic onboarding**
-- Register as a **Tech Provider** and create a **solution**; note its **Solution ID**.
-- In Facebook Login for Business create an **Embedded Signup configuration** and note its
-  **Configuration ID**. A configuration made for an older Embedded Signup version may have to be
-  recreated — check which version Meta's current docs describe.
-- Add your domain (and your tunnel host while developing) to the app's **Allowed Domains** and
-  **Valid OAuth Redirect URIs**, and enable JavaScript SDK login for it. The pop-up silently
-  returns nothing if the page's domain is not listed.
-- Without this step the clinic setup still works, through the manual form: the owner pastes a
-  phone number id, WABA id and token. One-click is a nicety, not a dependency.
+**5. Tech Provider, then the one-click configuration**
+
+Meta's Embedded Signup documentation is explicit that you **must already be a Solution Partner or
+Tech Provider** before you start. Until then the Facebook Login for Business configuration screen
+offers only the **General** login variation; **WhatsApp Embedded Signup** does not appear. There is
+no way around this and no setting to toggle: the order is business verification, then Tech Provider,
+then the configuration.
+
+- Register as a **Tech Provider** and accept the terms. Create a **solution** and note its
+  **Solution ID** once it is Active.
+- Subscribe your app to the **account_update** webhook (Meta lists this as a prerequisite).
+- In App Dashboard → **Facebook Login for Business** → **Configurations**, either use
+  **Create from template** → *WhatsApp Embedded Signup Configuration With 60 Expiration Token*, or
+  **Create configuration** and select the **WhatsApp Embedded Signup** login variation. Copy the
+  **Configuration ID**.
+- Selecting the products on that screen is what puts the configuration on **v4**. Versions 2 and 3
+  were retired on **15 October 2026**, so a configuration made before v4 must be recreated.
+- In Client OAuth settings turn on: Client OAuth login, Web OAuth login, Enforce HTTPS, Embedded
+  Browser OAuth Login, Strict Mode for redirect URIs, and Login with the JavaScript SDK. Add your
+  domain (and your tunnel host while developing) to **Allowed Domains** and **Valid OAuth Redirect
+  URIs**. The pop-up returns nothing if the page's domain is not listed.
+- Advanced access is needed for every permission the flow selects (see step 7).
+- Without any of this the clinic setup still works through the manual form: the owner pastes a phone
+  number id, WABA id and token. One-click is a nicety, not a dependency.
 
 **6. Server environment variables** (`.env.local` locally, Vercel for production)
 
@@ -97,7 +111,7 @@ steps 7-8 are Meta's review queue and can take days to weeks, so start them earl
 | `WHATSAPP_APP_SECRET` | App → Settings → Basic |
 | `WHATSAPP_VERIFY_TOKEN` | Any random string you choose; paste the same one into Meta |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Generated locally. **Back it up** — losing it means every clinic reconnects |
-| `WHATSAPP_GRAPH_VERSION` | Optional; defaults to `v25.0`. Meta removes v21.0 in January 2027 |
+| `WHATSAPP_GRAPH_VERSION` | Optional; defaults to `v27.0`, the version Meta's Embedded Signup docs specify |
 | `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `NEXT_PUBLIC_META_SOLUTION_ID` | Steps 3 and 5. All three needed for the one-click button to appear |
 | `WHATSAPP_MODE` | `mock` until the above is real, then `live` |
 
@@ -161,7 +175,7 @@ Instead of copying IDs and tokens, an owner clicks **Connect WhatsApp with Faceb
 What you must set up on Meta's side (this is the long part, usually days to weeks):
 1. A Meta app of type Business with the **WhatsApp** product and **Facebook Login for Business** added.
 2. Become a **Tech Provider**: complete business verification, request advanced access for `whatsapp_business_management` and `whatsapp_business_messaging` through app review, and accept the Tech Provider terms.
-3. Create an **Embedded Signup configuration** (in Facebook Login for Business) and note its **Configuration ID**, and a Tech Provider **solution** and note its **Solution ID**. ClinicMate sends the solution id to Meta's pop-up as `setup.solutionID` when `NEXT_PUBLIC_META_SOLUTION_ID` is set; a Tech Provider configuration expects it.
+3. Create an **Embedded Signup configuration** (in Facebook Login for Business) and note its **Configuration ID**, and a Tech Provider **solution** and note its **Solution ID**. ClinicMate sends the solution id to Meta's pop-up as `setup.solutionID` when `NEXT_PUBLIC_META_SOLUTION_ID` is set. Meta's own v4 example shows an empty `setup`, while partner documentation describes the solution id, so leave the variable blank unless your solution needs it.
 4. Add your site's domain to the app's allowed domains and enable JavaScript SDK login for it.
 5. Configure the app-level webhook once: callback `https://<your-domain>/api/webhooks/whatsapp`, your verify token, field `messages`. Every connected practice's messages arrive on this one webhook and are routed by phone number id.
 6. In your server settings set `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID`, `NEXT_PUBLIC_META_SOLUTION_ID`, `WHATSAPP_APP_SECRET` (same app's secret) and `WHATSAPP_MODE=live`. The button appears when the app id, configuration id and app secret are present and the mode is live.
@@ -169,6 +183,8 @@ What you must set up on Meta's side (this is the long part, usually days to week
 Database: run migration 6 (`20261127000006_embedded_signup.sql`) before using it. It adds an encrypted storage column for the registration PIN ClinicMate sets when registering a number (Meta needs it again if the number is ever re-registered) and a column recording how each number was connected.
 
 Security notes: the phone number id and account id come from the browser and are not trusted. The server proves the token from the code can read that number before saving anything, so a user cannot claim a number their Facebook login cannot reach. A number can belong to one practice only.
+
+Version: the pop-up is launched with Embedded Signup **v4** parameters (`config_id`, `response_type: "code"`, `override_default_response_type`, `extras.setup`). The retired v2/v3 fields `featureType` and `sessionInfoVersion` are no longer sent. The exchangeable code expires **5 minutes** after the pop-up returns it. Only the Cloud API `FINISH` event is acted on; `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` is a different product and is ignored.
 
 Open questions to confirm with real Meta: whether registration with a PIN is needed or accepted for every number type (a failure there is recorded as a note and does not block the connection), and exactly which pop-up events your configuration emits.
 

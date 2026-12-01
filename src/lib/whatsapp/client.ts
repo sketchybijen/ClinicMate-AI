@@ -13,7 +13,7 @@ export const isMockMessageId = (id: string | null | undefined) => Boolean(id?.st
 
 export type WhatsAppMode = "live" | "mock";
 const mode = (): WhatsAppMode => (process.env.WHATSAPP_MODE === "live" ? "live" : "mock");
-export const graphBase = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v25.0"}`;
+export const graphBase = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v27.0"}`;
 
 export class WhatsAppSendError extends Error {
   constructor(

@@ -82,6 +82,8 @@ export function WhatsAppEmbeddedSignup({ appId, configId, graphVersion, solution
       try { data = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
       if (data?.type !== "WA_EMBEDDED_SIGNUP") return;
 
+      // v4 sends FINISH for the Cloud API flow. FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING is a
+      // different product we do not support, so it is ignored rather than half-connected.
       if (data.event === "FINISH" && data.data?.phone_number_id && data.data?.waba_id) {
         ids.current = { phoneNumberId: data.data.phone_number_id, wabaId: data.data.waba_id };
         void submitIfComplete();
@@ -113,9 +115,11 @@ export function WhatsAppEmbeddedSignup({ appId, configId, graphVersion, solution
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        // A Tech Provider configuration expects its solution id here; without it Meta's pop-up
-        // opens as a plain WhatsApp signup and never returns the ids we need.
-        extras: { setup: solutionId ? { solutionID: solutionId } : {}, featureType: "", sessionInfoVersion: "3" },
+        // Embedded Signup v4 (v2 and v3 were retired on 15 October 2026). v4 takes `setup` alone:
+        // `featureType` and `sessionInfoVersion` belonged to the retired versions and are not sent.
+        // Meta's v4 example shows an empty `setup`; the solution id is included only when configured,
+        // because partner documentation still describes it for Tech Provider solutions.
+        extras: { setup: solutionId ? { solutionID: solutionId } : {} },
       },
     );
   }
