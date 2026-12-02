@@ -1,0 +1,32 @@
+-- ---------------------------------------------------------------------------
+-- Treatment catalogue: make a service referenceable (UI/UX backlog 5.1)
+--
+-- The catalogue itself is ALREADY BUILT, and 5.1 describes what exists:
+--
+--   * public.services is a practice-managed list of treatments: name, category, description,
+--     price_cents, price_is_from, duration_minutes, is_active, sort_order.
+--   * Prices are optional, with a "from £X" flag, where the practice chooses to give them.
+--   * Location-specific prices and details already work, through the Knowledge Centre's scope and
+--     override mechanism: services.location_id scopes an entry to one site and
+--     services.overrides_service_id replaces a broader entry there. The editor offers both
+--     ("Where is it offered?" / "This replaces"), the knowledge build resolves them, and the
+--     assistant quotes the resolved price.
+--   * It is not an inventory or ecommerce system.
+--
+-- A separate per-location price table was drafted for this migration and then deleted: it would
+-- have been a second source of truth for price, and the assistant would have gone on quoting the
+-- first one.
+--
+-- One item from 5.1 was genuinely missing: "allow catalogue items to be referenced by treatment
+-- proposals and appointment records". Every child table in this schema points at its parent with a
+-- tenant-scoped composite foreign key, which needs a unique (practice_id, id) on the parent.
+-- services never had one, so nothing could reference a service without risking a cross-tenant
+-- pointer. This adds it.
+--
+-- Nothing references it yet. Treatment proposals and their statuses are 5.2, still open
+-- implementation; this is the prerequisite that stops that work starting with a migration that
+-- cannot be written safely.
+-- ---------------------------------------------------------------------------
+
+alter table public.services
+  add constraint services_practice_id_id_key unique (practice_id, id);

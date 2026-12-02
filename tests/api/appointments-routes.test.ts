@@ -20,6 +20,7 @@ function chain(table: string) {
   q.eq = (...a: unknown[]) => { filters.push([table, ...a]); return q; };
   q.insert = (v: unknown) => { op = "insert"; values = v; return q; };
   q.update = (v: unknown) => { op = "update"; values = v; return q; };
+  q.delete = () => { op = "delete"; return q; };
   const resolve = () => { calls.push({ table, op, values }); const r = tables[table] ?? { data: null }; return { data: r.data, error: r.error ?? null }; };
   const thenable = (fn: () => unknown) => { const p = Promise.resolve(fn()) as Promise<unknown> & { overrideTypes?: () => unknown }; p.overrideTypes = () => p; return p; };
   q.maybeSingle = () => thenable(resolve);

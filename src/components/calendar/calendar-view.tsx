@@ -14,11 +14,25 @@ import {
   type Appointment, type BookingRequest, type Location, type Practitioner,
 } from "./time";
 
+import { APPOINTMENT_TYPE_LABELS, type AppointmentType } from "@/lib/validation/appointments";
+
+/** Stored value -> label, falling back to the raw value for anything legacy. */
+const typeLabel = (t: string) => APPOINTMENT_TYPE_LABELS[t as AppointmentType] ?? t;
+
+/**
+ * A patient request carries free text ("teeth cleaning"), which is not one of the stored
+ * appointment types, so it may only prefill the select when it happens to match one exactly.
+ */
+const isAppointmentType = (v: string | null | undefined): v is AppointmentType =>
+  typeof v === "string" && v in APPOINTMENT_TYPE_LABELS;
+
+
 const START_HOUR = 7;
 const END_HOUR = 20;
 const HOUR_PX = 48;
 const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
-const NO_PRACTITIONER_COLOUR = "#6b7280";
+/** Shown when no practitioner is assigned; a desaturated slate that reads as "nobody yet". */
+const NO_PRACTITIONER_COLOUR = "#5B6E70";
 const hh = (n: number) => `${String(n).padStart(2, "0")}:00`;
 
 /** Place overlapping appointments side by side in lanes. */
@@ -41,7 +55,7 @@ function layout(items: Appointment[]) {
   return out;
 }
 
-export function CalendarView({ canManage }: { canManage: boolean }) {
+export function CalendarView({ canManage, notesTemplate }: { canManage: boolean; notesTemplate: string }) {
   const [view, setView] = useState<"week" | "day">("week");
   const [anchor, setAnchor] = useState(todayKey);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -113,9 +127,9 @@ export function CalendarView({ canManage }: { canManage: boolean }) {
 
   function bookRequest(r: BookingRequest) {
     openNew({
-      patient: r.patientId ? { id: r.patientId, name: r.patientName ?? "Patient" } : null, requestId: r.id,
+      patient: r.patientId ? { id: r.patientId, displayName: r.patientName ?? "Patient" } : null, requestId: r.id,
       date: r.preferredDate ?? undefined, time: r.preferredTime && /^\d{2}:\d{2}/.test(r.preferredTime) ? r.preferredTime.slice(0, 5) : undefined,
-      appointmentType: r.service ?? undefined,
+      appointmentType: isAppointmentType(r.service) ? r.service : undefined,
     });
   }
 
@@ -210,10 +224,10 @@ export function CalendarView({ canManage }: { canManage: boolean }) {
                         left: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 2px)`,
                         borderLeftColor: colourOf(appt), backgroundColor: `color-mix(in oklab, ${colourOf(appt)} 18%, var(--card))`,
                       }}
-                      aria-label={`${ukTime(appt.startsAt)} ${appt.patientName}, ${appt.appointmentType}, ${STATUS_LABELS[appt.status]}, ${nameOf(appt)}`}
+                      aria-label={`${ukTime(appt.startsAt)} ${appt.patientName}, ${typeLabel(appt.appointmentType)}, ${STATUS_LABELS[appt.status]}, ${nameOf(appt)}`}
                     >
                       <span className={cn("block font-medium", off && "line-through")}>{ukTime(appt.startsAt)} {appt.patientName}</span>
-                      <span className="block truncate">{appt.appointmentType} · {STATUS_LABELS[appt.status]}</span>
+                      <span className="block truncate">{typeLabel(appt.appointmentType)} · {STATUS_LABELS[appt.status]}</span>
                     </button>
                   );
                 })}
@@ -238,7 +252,7 @@ export function CalendarView({ canManage }: { canManage: boolean }) {
                         <span className="font-medium tabular-nums">{ukTime(a.startsAt)}</span>
                         <span className="min-w-0 flex-1">
                           <span className={cn("block", (a.status === "cancelled" || a.status === "no_show") && "line-through")}>{a.patientName}</span>
-                          <span className="block text-xs text-muted-foreground">{a.appointmentType} · {nameOf(a)}</span>
+                          <span className="block text-xs text-muted-foreground">{typeLabel(a.appointmentType)} · {nameOf(a)}</span>
                         </span>
                         <StatusPill status={a.status} />
                       </button>
@@ -254,7 +268,7 @@ export function CalendarView({ canManage }: { canManage: boolean }) {
       <RequestsPanel requests={requests} canManage={canManage} onBook={bookRequest} onChanged={refresh} />
 
       <AppointmentDetailDialog appt={selected} locations={locations} practitioners={practitioners} canManage={canManage} onChanged={refresh} onClose={() => setSelected(null)} />
-      <NewAppointmentDialog open={newOpen} onOpenChange={setNewOpen} locations={locations} practitioners={practitioners} defaultLocationId={locationId} prefill={prefill} onSaved={refresh} />
+      <NewAppointmentDialog open={newOpen} onOpenChange={setNewOpen} locations={locations} practitioners={practitioners} defaultLocationId={locationId} prefill={prefill} notesTemplate={notesTemplate} onSaved={refresh} />
     </div>
   );
 }

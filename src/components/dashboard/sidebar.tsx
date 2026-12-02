@@ -7,6 +7,7 @@ import type { Permission } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /** Only pages that exist are listed; entries are added as each screen is built. */
 const NAV: { href: string; label: string; icon: LucideIcon; permission?: Permission }[] = [
@@ -58,9 +59,9 @@ export function Sidebar({ practiceName, practices, activePracticeId, roleLabel, 
   }
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-b bg-card md:w-60 md:border-b-0 md:border-r">
+    <aside className="flex w-full shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground md:w-60 md:border-b-0 md:border-r">
       <div className="flex items-center gap-2 px-4 py-4">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
           <Stethoscope className="size-4" />
         </span>
         <div className="min-w-0">
@@ -75,7 +76,7 @@ export function Sidebar({ practiceName, practices, activePracticeId, roleLabel, 
             id="practice-switcher"
             value={activePracticeId}
             onChange={(e) => switchPractice(e.target.value)}
-            className="w-full rounded-lg border bg-background px-2 py-1.5 text-sm"
+            className="w-full rounded-lg border border-sidebar-border bg-card px-2 py-1.5 text-sm"
           >
             {practices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -89,8 +90,8 @@ export function Sidebar({ practiceName, practices, activePracticeId, roleLabel, 
               key={href}
               href={href}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                active && "bg-muted text-foreground",
+                "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
+                active && "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
               )}
             >
               <Icon className="size-4" />
@@ -99,8 +100,9 @@ export function Sidebar({ practiceName, practices, activePracticeId, roleLabel, 
           );
         })}
       </nav>
-      <div className="hidden border-t p-3 md:block">
+      <div className="hidden border-t border-sidebar-border p-3 md:block">
         <p className="mb-2 truncate px-1 text-xs text-muted-foreground">{userEmail}</p>
+        <ThemeToggle className="mb-2" />
         <Button variant="ghost" size="sm" className="w-full justify-start" onClick={signOut}>
           <LogOut className="size-4" /> Sign out
         </Button>

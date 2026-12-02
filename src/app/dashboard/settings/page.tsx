@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FlaskConical, ListChecks, Mail, Plug, PhoneCall, UserRound } from "lucide-react";
+import { ClipboardList, FlaskConical, ListChecks, Mail, Plug, PhoneCall, UserRound } from "lucide-react";
 import { requirePracticeContext } from "@/lib/api/auth";
 import { can } from "@/lib/auth/permissions";
 import { publicEnv } from "@/lib/env";
@@ -10,6 +10,7 @@ import { ConnectionBadge } from "@/components/settings/connection-badge";
 import { WhatsAppEmbeddedSignup } from "@/components/settings/whatsapp-embedded-signup";
 import { embeddedSignupConfig } from "@/lib/whatsapp/embedded-signup";
 import { WhatsAppConnectionForm } from "@/components/settings/whatsapp-connection-form";
+import { AppointmentNotesTemplateForm } from "@/components/settings/appointment-notes-template-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata = { title: "Settings" };
@@ -26,6 +27,19 @@ export default async function SettingsPage() {
     .eq("practice_id", ctx.practiceId)
     .maybeSingle();
   if (error) throw error;
+
+  const canManagePractice = can(ctx, "practice.manage");
+  // Only read the template for someone who may edit it; everyone else never sees the card.
+  let notesTemplate: string | null = null;
+  if (canManagePractice) {
+    const { data: settings, error: settingsError } = await ctx.supabase
+      .from("practice_settings")
+      .select("appointment_notes_template")
+      .eq("practice_id", ctx.practiceId)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    notesTemplate = settings?.appointment_notes_template ?? null;
+  }
 
   const mode = whatsappMode();
   const view = describeConnection(account, mode);
@@ -110,6 +124,18 @@ export default async function SettingsPage() {
           </CardHeader>
         </Card>
       </Link>
+
+      {canManagePractice && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><ClipboardList className="size-4" /> Appointment notes template</CardTitle>
+            <CardDescription>What the notes box starts with when your team books an appointment, so every appointment is written up the same way.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AppointmentNotesTemplateForm stored={notesTemplate} />
+          </CardContent>
+        </Card>
+      )}
 
       <Link href="/dashboard/settings/practitioners" className="block">
         <Card className="transition-colors hover:bg-muted/50">

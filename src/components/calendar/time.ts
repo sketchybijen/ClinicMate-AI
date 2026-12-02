@@ -7,7 +7,7 @@ export interface Appointment {
   notes: string | null; cancelReason: string | null;
 }
 export type AppointmentStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
-export interface Practitioner { id: string; userId: string | null; displayName: string; kind: string; colour: string; isActive: boolean }
+export interface Practitioner { id: string; userId: string | null; displayName: string; kind: string; colour: string; isActive: boolean; locationIds: string[] }
 export interface Location { id: string; name: string; isPrimary: boolean; isActive: boolean }
 export interface BookingRequest {
   id: string; patientId: string | null; patientName: string | null; service: string | null; preferredDate: string | null;

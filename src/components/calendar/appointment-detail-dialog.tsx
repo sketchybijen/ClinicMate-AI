@@ -11,6 +11,12 @@ import { api, errorText, inputClass, textareaClass } from "@/components/patients
 import { Field, FormError } from "@/components/patients/shared";
 import { STATUS_LABELS, durationMinutes, formatWhen, ukDateKey, ukTime, ukToIso, type Appointment, type Location, type Practitioner } from "./time";
 
+import { APPOINTMENT_TYPE_LABELS, type AppointmentType } from "@/lib/validation/appointments";
+
+/** Stored value -> label, falling back to the raw value for anything legacy. */
+const typeLabel = (t: string) => APPOINTMENT_TYPE_LABELS[t as AppointmentType] ?? t;
+
+
 export function StatusPill({ status }: { status: Appointment["status"] }) {
   const variant = status === "cancelled" || status === "no_show" ? "destructive" : status === "scheduled" ? "secondary" : "default";
   return <Badge variant={variant}>{STATUS_LABELS[status]}</Badge>;
@@ -55,7 +61,7 @@ function Body({ appt, locations, practitioners, canManage, onChanged, onClose }:
         <dd><Link href={`/dashboard/patients/${appt.patientId}`} className="underline underline-offset-4">{appt.patientName}</Link></dd>
         <dt className="text-muted-foreground">Status</dt><dd><StatusPill status={appt.status} /></dd>
         <dt className="text-muted-foreground">When (UK)</dt><dd>{formatWhen(appt.startsAt)} to {ukTime(appt.endsAt)} ({durationMinutes(appt)} min)</dd>
-        <dt className="text-muted-foreground">Type</dt><dd>{appt.appointmentType}</dd>
+        <dt className="text-muted-foreground">Type</dt><dd>{typeLabel(appt.appointmentType)}</dd>
         <dt className="text-muted-foreground">Practitioner</dt><dd>{practitioner?.displayName ?? "Not assigned"}</dd>
         <dt className="text-muted-foreground">Location</dt><dd>{location?.name ?? "Unknown"}</dd>
         {appt.notes && <><dt className="text-muted-foreground">Notes</dt><dd className="whitespace-pre-wrap">{appt.notes}</dd></>}

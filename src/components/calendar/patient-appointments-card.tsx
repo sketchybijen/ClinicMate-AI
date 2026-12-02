@@ -8,6 +8,12 @@ import { FormError } from "@/components/patients/shared";
 import { StatusPill } from "./appointment-detail-dialog";
 import { formatWhen, type Appointment } from "./time";
 
+import { APPOINTMENT_TYPE_LABELS, type AppointmentType } from "@/lib/validation/appointments";
+
+/** Stored value -> label, falling back to the raw value for anything legacy. */
+const typeLabel = (t: string) => APPOINTMENT_TYPE_LABELS[t as AppointmentType] ?? t;
+
+
 const DAY = 86400000;
 
 export function PatientAppointmentsCard({ patientId }: { patientId: string }) {
@@ -41,7 +47,7 @@ export function PatientAppointmentsCard({ patientId }: { patientId: string }) {
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div>
                 <p className="font-medium">{formatWhen(a.startsAt)} <span className="font-normal text-muted-foreground">(UK time)</span></p>
-                <p className="text-muted-foreground">{a.appointmentType}</p>
+                <p className="text-muted-foreground">{typeLabel(a.appointmentType)}</p>
               </div>
               <StatusPill status={a.status} />
             </li>

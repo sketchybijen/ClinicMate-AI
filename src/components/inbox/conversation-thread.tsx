@@ -61,7 +61,7 @@ function MessageBubble({ m }: { m: MessageDto }) {
 function NoteBubble({ n }: { n: NoteDto }) {
   return (
     <li className="flex justify-center">
-      <div className="w-full max-w-[90%] space-y-1 rounded-lg border border-yellow-300 bg-yellow-50 px-3.5 py-2 text-sm text-yellow-950 dark:border-yellow-700/60 dark:bg-yellow-950/30 dark:text-yellow-100">
+      <div className="w-full max-w-[90%] space-y-1 rounded-lg border border-warning-foreground/30 bg-warning px-3.5 py-2 text-sm text-warning-foreground">
         <p className="flex items-center gap-1 text-xs font-medium"><StickyNote className="size-3" /> Internal note, not sent · {n.createdByName ?? "Practice team"}</p>
         <p className="whitespace-pre-wrap break-words">{n.body}</p>
         <time dateTime={n.createdAt} className="block text-right text-xs opacity-70">{formatDateTime(n.createdAt)}</time>

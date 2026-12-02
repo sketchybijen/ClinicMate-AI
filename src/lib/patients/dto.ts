@@ -31,7 +31,10 @@ export interface LeadDto {
 export interface TaskDto {
   id: string; patientId: string | null; patientName: string | null; leadId: string | null; title: string; description: string | null;
   kind: string; priority: "low" | "normal" | "high"; status: "open" | "done" | "cancelled"; dueAt: string | null;
-  assignedTo: string | null; completedAt: string | null; createdAt: string;
+  assignedTo: string | null; assignedPractitionerId: string | null;
+  /** Who created it: derived by the server, so a staff task can never pose as an automatic one. */
+  origin: "staff" | "automation";
+  completedAt: string | null; createdAt: string;
 }
 
 export interface PatientDetail {

@@ -9,7 +9,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-manrope), var(--font-sans);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -31,6 +31,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -52,81 +53,120 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Modern Dental Calm.
+ *
+ * Every colour in the product comes from these tokens: a component should never hard-code a hex
+ * value. Each pair below (surface + its foreground) was checked against WCAG AA for normal text;
+ * the ratios are recorded in THEME.md. Changing one half of a pair means re-checking the other.
+ *
+ * Source palette (light): background #F5F7F3 · sidebar #EAF0EA · card #FFFFFF · primary #167C80
+ * · secondary #A8C5B5 · text #203C40 · borders #DCE5DE
+ */
 :root {
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --background: oklch(0.974 0.006 128.5);        /* #F5F7F3 */
+  --foreground: oklch(0.336 0.035 207.4);        /* #203C40 */
+  --card: oklch(1 0 0);                          /* #FFFFFF */
+  --card-foreground: oklch(0.336 0.035 207.4);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --success: oklch(0.95 0.06 155);
-  --success-foreground: oklch(0.42 0.12 155);
-  --warning: oklch(0.96 0.07 85);
-  --warning-foreground: oklch(0.5 0.13 70);
+  --popover-foreground: oklch(0.336 0.035 207.4);
+
+  /* Teal carries every primary action. White on it is 4.97:1. */
+  --primary: oklch(0.535 0.086 199.1);           /* #167C80 */
+  --primary-foreground: oklch(1 0 0);
+
+  /* Sage is for secondary, lower-emphasis elements, never for a primary action. */
+  --secondary: oklch(0.797 0.039 161.3);         /* #A8C5B5 */
+  --secondary-foreground: oklch(0.336 0.035 207.4);
+
+  --muted: oklch(0.940 0.009 150.7);
+  --muted-foreground: oklch(0.507 0.033 204.4);  /* 5.3:1 on background */
+  /* Hover and selected surfaces. */
+  --accent: oklch(0.924 0.019 157.9);
+  --accent-foreground: oklch(0.336 0.035 207.4);
+
+  --destructive: oklch(0.501 0.178 28.7);        /* white on it is 6.5:1 */
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.913 0.013 152.6);            /* #DCE5DE */
+  --input: oklch(0.913 0.013 152.6);
+  --ring: oklch(0.535 0.086 199.1);              /* focus ring is the primary teal */
+
+  /* Status pairs: a tinted surface with a foreground dark enough to read on it. */
+  --success: oklch(0.934 0.027 156.0);
+  --success-foreground: oklch(0.470 0.102 153.8);
+  --warning: oklch(0.950 0.039 83.8);
+  --warning-foreground: oklch(0.509 0.103 70.8);
+
+  /* Teal through sage, ordered so neighbouring series stay distinguishable. */
+  --chart-1: oklch(0.535 0.086 199.1);
+  --chart-2: oklch(0.797 0.039 161.3);
+  --chart-3: oklch(0.663 0.082 192.3);
+  --chart-4: oklch(0.450 0.052 202.6);
+  --chart-5: oklch(0.726 0.059 174.7);
+
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+
+  --sidebar: oklch(0.949 0.010 145.5);           /* #EAF0EA */
+  --sidebar-foreground: oklch(0.336 0.035 207.4);
+  --sidebar-primary: oklch(0.535 0.086 199.1);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.924 0.019 157.9);
+  --sidebar-accent-foreground: oklch(0.336 0.035 207.4);
+  --sidebar-border: oklch(0.913 0.013 152.6);
+  --sidebar-ring: oklch(0.535 0.086 199.1);
 }
 
+/*
+ * Source palette (dark): background #172B2D · sidebar #1C3335 · card #20383A · primary #55AFA5
+ * · secondary #789F91 · text #E6F0EC · borders #355052
+ *
+ * The dark primary is light enough that white text on it fails (2.6:1), so primary-foreground is
+ * a deep teal instead of white. The same applies to secondary and destructive.
+ */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --success: oklch(0.3 0.06 155);
-  --success-foreground: oklch(0.8 0.15 155);
-  --warning: oklch(0.32 0.06 80);
-  --warning-foreground: oklch(0.85 0.14 85);
+  --background: oklch(0.273 0.026 203.9);        /* #172B2D */
+  --foreground: oklch(0.946 0.012 170.3);        /* #E6F0EC */
+  --card: oklch(0.322 0.030 202.5);              /* #20383A */
+  --card-foreground: oklch(0.946 0.012 170.3);
+  --popover: oklch(0.322 0.030 202.5);
+  --popover-foreground: oklch(0.946 0.012 170.3);
+
+  --primary: oklch(0.696 0.088 185.8);           /* #55AFA5 */
+  --primary-foreground: oklch(0.248 0.028 207.0);/* dark on teal: 6.1:1 */
+
+  --secondary: oklch(0.670 0.048 170.8);         /* #789F91 */
+  --secondary-foreground: oklch(0.260 0.027 203.5);
+
+  --muted: oklch(0.344 0.032 202.0);
+  --muted-foreground: oklch(0.777 0.029 182.7);  /* 7.4:1 on background */
+  --accent: oklch(0.377 0.034 201.6);
+  --accent-foreground: oklch(0.946 0.012 170.3);
+
+  --destructive: oklch(0.739 0.131 26.4);        /* 6.1:1 on background */
+  --destructive-foreground: oklch(0.273 0.026 203.9);
+  --border: oklch(0.411 0.033 201.8);            /* #355052 */
+  --input: oklch(0.411 0.033 201.8);
+  --ring: oklch(0.696 0.088 185.8);
+
+  --success: oklch(0.326 0.041 167.4);
+  --success-foreground: oklch(0.818 0.093 157.6);
+  --warning: oklch(0.321 0.029 84.3);
+  --warning-foreground: oklch(0.832 0.100 82.6);
+
+  --chart-1: oklch(0.696 0.088 185.8);
+  --chart-2: oklch(0.670 0.048 170.8);
+  --chart-3: oklch(0.825 0.075 178.6);
+  --chart-4: oklch(0.590 0.077 189.6);
+  --chart-5: oklch(0.873 0.030 169.6);
+
+  --sidebar: oklch(0.303 0.029 202.8);           /* #1C3335 */
+  --sidebar-foreground: oklch(0.946 0.012 170.3);
+  --sidebar-primary: oklch(0.696 0.088 185.8);
+  --sidebar-primary-foreground: oklch(0.248 0.028 207.0);
+  --sidebar-accent: oklch(0.377 0.034 201.6);
+  --sidebar-accent-foreground: oklch(0.946 0.012 170.3);
+  --sidebar-border: oklch(0.411 0.033 201.8);
+  --sidebar-ring: oklch(0.696 0.088 185.8);
 }
 
 @layer base {
@@ -138,5 +178,9 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Manrope on every heading, so a new component inherits it without opting in. */
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading;
   }
 }

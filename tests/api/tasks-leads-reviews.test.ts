@@ -105,7 +105,9 @@ describe("POST /api/tasks", () => {
   });
 
   it("validates with field paths", async () => {
-    const res = await createTask(json({ title: "", priority: "urgent", dueAt: "tomorrow", patientId: "nope", kind: "handover" }));
+    // "handover" used to be rejected here. Staff may now choose any kind the database allows
+    // (UI/UX backlog 7.1), so the invalid value has to be one that is genuinely not a kind.
+    const res = await createTask(json({ title: "", priority: "urgent", dueAt: "tomorrow", patientId: "nope", kind: "not_a_kind" }));
     expect(res.status).toBe(422);
     const paths = (await res.json()).error.details.map((d: { path: string }) => d.path);
     expect(paths).toEqual(expect.arrayContaining(["title", "priority", "dueAt", "patientId", "kind"]));
@@ -118,6 +120,7 @@ describe("POST /api/tasks", () => {
     expect(recs.find((r) => r.op === "insert")!.values).toEqual({
       practice_id: "practice-1", patient_id: ID, lead_id: null, title: "Call back about quote", description: null,
       kind: "manual", priority: "normal", due_at: "2027-01-05T10:00:00Z", assigned_to: null,
+      assigned_practitioner_id: null,
     });
   });
 

@@ -35,14 +35,16 @@ export async function listPatients(
   }));
 }
 
-const TASK_COLUMNS = "id, patient_id, lead_id, title, description, kind, priority, status, due_at, assigned_to, completed_at, created_at, patients(first_name, last_name, name, wa_id)";
+const TASK_COLUMNS = "id, patient_id, lead_id, title, description, kind, priority, status, due_at, assigned_to, assigned_practitioner_id, origin, completed_at, created_at, patients(first_name, last_name, name, wa_id)";
 
 function toTask(r: Row): TaskDto {
   const p = r.patients as { first_name: string | null; last_name: string | null; name: string | null; wa_id: string | null } | null;
   return {
     id: r.id as string, patientId: str(r.patient_id), leadId: str(r.lead_id), title: r.title as string, description: str(r.description),
     kind: r.kind as string, priority: r.priority as TaskDto["priority"], status: r.status as TaskDto["status"], dueAt: str(r.due_at),
-    assignedTo: str(r.assigned_to), completedAt: str(r.completed_at), createdAt: r.created_at as string,
+    assignedTo: str(r.assigned_to), assignedPractitionerId: str(r.assigned_practitioner_id),
+    origin: (r.origin as TaskDto["origin"]) ?? "staff",
+    completedAt: str(r.completed_at), createdAt: r.created_at as string,
     patientName: p ? displayName({ firstName: p.first_name, lastName: p.last_name, name: p.name, waId: p.wa_id }) : null,
   };
 }

@@ -21,9 +21,10 @@ export function PATCH(req: Request, ctx: RouteContext<"/api/tasks/[id]">) {
       ...(body.status !== undefined && { status: body.status }),
       ...(body.dueAt !== undefined && { due_at: body.dueAt }),
       ...(body.assignedTo !== undefined && { assigned_to: body.assignedTo }),
+      ...(body.assignedPractitionerId !== undefined && { assigned_practitioner_id: body.assignedPractitionerId }),
     };
     const { data, error } = await supabase.from("follow_up_tasks").update(update).eq("id", id).eq("practice_id", practiceId).select("id").maybeSingle();
-    if (error) return rethrow(error, { "23514": invalid("That person cannot be assigned: they have no access to this practice") });
+    if (error) return rethrow(error, { "23514": invalid("That person cannot be assigned: they have no access to this practice, or that practitioner is not active") });
     if (!data) throw notFound("Task not found");
     return ok({ taskId: id, updated: true });
   });

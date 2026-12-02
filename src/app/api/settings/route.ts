@@ -54,6 +54,7 @@ export async function PATCH(req: Request) {
         ...(s.notifyOnHandoff !== undefined && { notify_on_handoff: s.notifyOnHandoff }),
         ...(s.notifyOnAppointmentRequest !== undefined && { notify_on_appointment_request: s.notifyOnAppointmentRequest }),
         ...(s.dataRetentionDays !== undefined && { data_retention_days: s.dataRetentionDays }),
+        ...(s.appointmentNotesTemplate !== undefined && { appointment_notes_template: s.appointmentNotesTemplate }),
       };
       const { error } = await supabase.from("practice_settings").update(update).eq("practice_id", practiceId);
       if (error) throw error;

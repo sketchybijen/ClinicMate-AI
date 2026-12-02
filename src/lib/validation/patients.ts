@@ -107,7 +107,34 @@ export const activityCreateSchema = z.object({
   body: z.string().trim().min(1, "Write a note").max(1000),
 });
 
-export const TASK_KINDS = ["manual", "treatment_follow_up", "recall", "other"] as const;
+/**
+ * Every kind the database allows, now offered to staff (UI/UX backlog 7.1). Kinds the automation
+ * engine also writes are included on purpose; what distinguishes a staff task from an automatic
+ * one is `origin`, which the server derives, not the kind.
+ */
+export const TASK_KINDS = [
+  "manual", "unanswered_enquiry", "treatment_follow_up", "recall", "cancellation_follow_up",
+  "appointment_request", "handover", "new_lead", "awaiting_patient", "other",
+] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+export const TASK_KIND_LABELS: Record<TaskKind, string> = {
+  manual: "General task",
+  unanswered_enquiry: "Unanswered enquiry",
+  treatment_follow_up: "Treatment follow-up",
+  recall: "Recall",
+  cancellation_follow_up: "Cancellation follow-up",
+  appointment_request: "Appointment request",
+  handover: "Handover",
+  new_lead: "New enquiry",
+  awaiting_patient: "Waiting on the patient",
+  other: "Other",
+};
+
+export const TASK_ORIGINS = ["staff", "automation"] as const;
+export const TASK_ORIGIN_LABELS: Record<(typeof TASK_ORIGINS)[number], string> = {
+  staff: "Created by a person",
+  automation: "Created automatically",
+};
 export const TASK_PRIORITIES = ["low", "normal", "high"] as const;
 export const TASK_STATUSES = ["open", "done", "cancelled"] as const;
 const isoDateTime = z.preprocess(blankToNull, z.iso.datetime({ offset: true }).nullable());
@@ -116,11 +143,16 @@ export const taskCreateSchema = z.object({
   title: z.string().trim().min(1, "Give the task a title").max(200),
   description: text(1000).optional(),
   kind: z.enum(TASK_KINDS).default("manual"), priority: z.enum(TASK_PRIORITIES).default("normal"),
-  dueAt: isoDateTime.optional(), assignedTo: z.uuid().nullable().optional(),
+  dueAt: isoDateTime.optional(),
+  /** A staff user who signs in. */
+  assignedTo: z.uuid().nullable().optional(),
+  /** A practitioner, who need not have a login. Separate from assignedTo on purpose (7.2). */
+  assignedPractitionerId: z.uuid().nullable().optional(),
 });
 export const taskUpdateSchema = z.object({
   title: z.string().trim().min(1).max(200), description: text(1000), priority: z.enum(TASK_PRIORITIES),
   status: z.enum(TASK_STATUSES), dueAt: isoDateTime, assignedTo: z.uuid().nullable(),
+  assignedPractitionerId: z.uuid().nullable(),
 }).partial().refine((v) => Object.keys(v).length > 0, "Provide at least one field to update");
 
 export const eraseSchema = z.object({

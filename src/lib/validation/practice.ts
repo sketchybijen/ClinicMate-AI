@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_NOTES_TEMPLATE_LENGTH } from "@/lib/appointments/notes-template";
 import { normalizeUkPhone, normalizeUkPostcode } from "./uk";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -94,6 +95,11 @@ export const settingsUpdateSchema = z
     notifyOnHandoff: z.boolean(),
     notifyOnAppointmentRequest: z.boolean(),
     dataRetentionDays: z.number().int().min(30).max(3650),
+    /**
+     * The practice's appointment notes template. null resets it to the built-in default; an empty
+     * string is a deliberate "no template". See src/lib/appointments/notes-template.ts.
+     */
+    appointmentNotesTemplate: z.string().max(MAX_NOTES_TEMPLATE_LENGTH).nullable(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Provide at least one field to update");

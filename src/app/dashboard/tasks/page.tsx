@@ -20,10 +20,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const parsed = taskListQuery.safeParse({ status: raw.status === "done" ? "done" : "open", assignedTo: raw.who || undefined, limit: 100, offset: 0 });
   const q = parsed.success ? parsed.data : { status: "open" as const, assignedTo: undefined, limit: 100, offset: 0, patientId: undefined };
 
-  const [tasks, team] = await Promise.all([
+  const [tasks, team, practitioners] = await Promise.all([
     listTasks(ctx.supabase, ctx.practiceId, ctx.user.id, { status: q.status, assignedTo: q.assignedTo, limit: q.limit, offset: 0 }),
     listTeam(ctx.supabase, ctx.practiceId, ctx.organisationId),
+    // Only active diaries: assigning work to a retired one hides it from everybody.
+    ctx.supabase.from("practitioners").select("id, display_name")
+      .eq("practice_id", ctx.practiceId).eq("is_active", true).order("display_name")
+      .overrideTypes<{ id: string; display_name: string }[]>(),
   ]);
+  if (practitioners.error) throw practitioners.error;
 
   const href = (status: string, who: string) => {
     const p = new URLSearchParams();
@@ -45,7 +50,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <nav aria-label="Task status" className="flex gap-1">{STATUS.map(([k, l]) => <Link key={k} href={href(k, who)} className={pill(q.status === k)} aria-current={q.status === k ? "page" : undefined}>{l}</Link>)}</nav>
         <nav aria-label="Assigned to" className="flex gap-1">{WHO.map(([k, l]) => <Link key={k} href={href(q.status, k)} className={pill(who === k)} aria-current={who === k ? "page" : undefined}>{l}</Link>)}</nav>
       </div>
-      <TaskList tasks={tasks} team={team} canEdit={can(ctx, "patients.edit")} userId={ctx.user.id} />
+      <TaskList
+        tasks={tasks}
+        team={team}
+        practitioners={(practitioners.data ?? []).map((p) => ({ id: p.id, displayName: p.display_name }))}
+        canEdit={can(ctx, "patients.edit")}
+        userId={ctx.user.id}
+      />
     </div>
   );
 }
